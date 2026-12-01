@@ -1,10 +1,11 @@
 /* attila_hook (Windows): bridge between Total War: Attila land battles and the external AI process
  * (rome_ai.server).
  *
- * Loaded by the game as dinput8.dll: empire.retail.dll imports DINPUT8.dll, and calls are forwarded to the system
- * DLL. A background thread talks newline-delimited JSON over TCP to 127.0.0.1:7777.
- *
- * Nothing is patched unless the link stamp of empire.retail.dll, which holds the game code, is the analysed build.
+ * - Loaded as dinput8.dll: empire.retail.dll, which holds all of Attila's game code, imports DINPUT8.dll.
+ * - Attila runs battle scripts in Lua 5.1 inside empire.retail.dll, but custom and campaign battles have no script,
+ *   so the engine builds no script environment for them. While the server is connected, the hook makes every battle
+ *   build one and runs attila_battle.lua in it. That script does the battle work through the engine's own Lua API.
+ * - Lua runs only on the game thread; the network thread touches nothing but the two line queues.
  * Env:
  *   ROME_AI_PORT  server port (default 7777)
  */
@@ -19,11 +20,56 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* ------------------------------------------------------------------ */
+/* the analysed build                                                  */
+
+/* PE link stamp of empire.retail.dll. The DLL uses ASLR, so every address below is an RVA. */
 #define EXPECTED_STAMP 0x69ce1786u
 
-static uintptr_t g_base; /* load address of empire.retail.dll (ASLR) */
-static char g_dir[MAX_PATH];
+/* An environment creates its Lua state lazily, on the first get_state. */
+#define RVA_GET_STATE 0x1626350u      /* thiscall void *env_get_state(env): a wrapper whose first field is lua_State* */
+#define RVA_BATTLE_ENV_CTOR 0x1b6fa0u /* thiscall battle_env(self, battle, state, script path, 1) */
+#define RVA_HAS_SCRIPT 0x0ef750u      /* thiscall uintptr_t first_field(obj): returns *obj; used on the script path */
+
+/* The two places that create a battle's script environment, as decompiled:
+ *     if (!battle[+0x64340] && first_field(battle + 0x64128))
+ *         env = new battle_env(battle, get_state(battle[+0x64408]), battle + 0x64128, 1);
+ * battle + 0x64128 holds the battle's script path, empty for custom and campaign battles. Each site below is a call
+ * instruction (E8 rel32) whose target the hook redirects. */
+static const uint32_t HAS_SCRIPT_SITES[] = {0x2d217fu, 0x30aed8u};
+static const uint32_t BATTLE_ENV_CTOR_SITES[] = {0x2d21adu, 0x30af0cu};
+
+/* Lua 5.1 API (all cdecl), each identified from a caller whose source is known (luaB_pcall, luaopen_base, ...).
+ * Attila builds Lua with lua_Number = float: numbers are exact only up to 2^24, so addresses go to Lua as strings. */
+#define RVA_LOADBUFFER 0x12c7e20u   /* luaL_loadbuffer(L, buf, len, name) */
+#define RVA_PCALL 0x12c6b00u        /* lua_pcall(L, nargs, nresults, errfunc) */
+#define RVA_TOLSTRING 0x12c7380u    /* lua_tolstring(L, idx, &len) */
+#define RVA_TOUSERDATA 0x12c74b0u   /* lua_touserdata(L, idx) */
+#define RVA_PUSHNUMBER 0x12c6d00u   /* lua_pushnumber(L, float n) */
+#define RVA_PUSHLSTRING 0x12c6ca0u  /* lua_pushlstring(L, s, len) */
+#define RVA_PUSHCCLOSURE 0x12c6ba0u /* lua_pushcclosure(L, fn, nupvalues) */
+#define RVA_SETFIELD 0x12c70d0u     /* lua_setfield(L, idx, k) */
+#define LUA_GLOBALSINDEX (-10002)
+
+/* Morale, found by dumping engine units over a battle with routs and comparing the dumps with each unit's state.
+ * A Lua unit is a userdata whose first dword points to a method wrapper; the wrapper's +4 points to the engine unit.
+ * The Lua methods is_routing (RVA 0x1ad220) and is_shattered (0x1ad270) read the state field. */
+#define OFF_UNIT_MORALE_STATE 0x1f28u /* u32 1..7: impetuous, eager, confident, steady, shaken, broken (routing, can
+                                       * rally), shattered (runs off the map, never recovers) */
+#define OFF_UNIT_MORALE 0x1f34u       /* s32 current morale value: about 45 for a fresh unit, 70 at best, below 0
+                                       * when it routs. +0x1f30 follows it a few seconds later, as the unit card. */
+/* About 1 read in 200 caught a value in the middle of an update (numbers like 136315160): such reads are dropped. */
+#define MORALE_MIN (-100)
+#define MORALE_MAX 200
+
+#define COUNT(a) (sizeof(a) / sizeof((a)[0]))
+
+static uintptr_t g_base;
+static char g_dir[MAX_PATH]; /* folder of this DLL: the log and attila_battle.lua */
 static CRITICAL_SECTION g_log_lock;
+
+/* ------------------------------------------------------------------ */
+/* logging                                                             */
 
 static void logf_(const char *fmt, ...) {
     char path[MAX_PATH + 32];
@@ -43,6 +89,22 @@ static void logf_(const char *fmt, ...) {
     }
     LeaveCriticalSection(&g_log_lock);
 }
+
+/* Never crash the game on a bad pointer: every engine read is checked first. */
+static bool readable(const void *p, size_t len) {
+    const uint8_t *a = p, *end = a + len;
+    if ((uintptr_t)a < 0x10000) return false;
+    while (a < end) {
+        MEMORY_BASIC_INFORMATION mbi;
+        if (!VirtualQuery(a, &mbi, sizeof mbi) || mbi.State != MEM_COMMIT) return false;
+        if (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return false;
+        a = (const uint8_t *)mbi.BaseAddress + mbi.RegionSize;
+    }
+    return true;
+}
+
+/* ------------------------------------------------------------------ */
+/* message queues between the game thread and the network thread       */
 
 typedef struct msg { struct msg *next; char *line; } msg;
 typedef struct { msg *head, *tail; CRITICAL_SECTION mu; } queue;
@@ -74,6 +136,125 @@ static char *q_pop(queue *q) {
 }
 
 static volatile bool g_connected;
+
+/* ------------------------------------------------------------------ */
+/* game functions                                                      */
+
+static void *at(uint32_t rva) { return (void *)(g_base + rva); }
+
+typedef void *(__thiscall *get_state_fn)(void *env);
+typedef void *(__thiscall *battle_env_ctor_fn)(void *self, void *battle, void *state, void *path, int one);
+typedef uintptr_t(__thiscall *has_script_fn)(void *path);
+typedef int(__cdecl *loadbuffer_fn)(void *L, const char *buf, size_t len, const char *name);
+typedef int(__cdecl *pcall_fn)(void *L, int nargs, int nresults, int errfunc);
+typedef const char *(__cdecl *tolstring_fn)(void *L, int idx, size_t *len);
+typedef void *(__cdecl *touserdata_fn)(void *L, int idx);
+typedef void(__cdecl *pushnumber_fn)(void *L, float n);
+typedef void(__cdecl *pushlstring_fn)(void *L, const char *s, size_t len);
+typedef void(__cdecl *pushcclosure_fn)(void *L, int(__cdecl *fn)(void *), int n);
+typedef void(__cdecl *setfield_fn)(void *L, int idx, const char *k);
+
+#define lua_pushnumber(L, n) ((pushnumber_fn)at(RVA_PUSHNUMBER))((L), (n))
+#define lua_pushlstring(L, s, n) ((pushlstring_fn)at(RVA_PUSHLSTRING))((L), (s), (n))
+
+/* ------------------------------------------------------------------ */
+/* functions for attila_battle.lua                                     */
+
+/* rome_ai_send(line): one protocol line, without its newline. */
+static int __cdecl l_send(void *L) {
+    size_t n = 0;
+    const char *s = ((tolstring_fn)at(RVA_TOLSTRING))(L, 1, &n);
+    if (s && g_connected) {
+        char *line = malloc(n + 2);
+        memcpy(line, s, n);
+        line[n] = '\n';
+        line[n + 1] = 0;
+        q_push(&g_out, line);
+    }
+    return 0;
+}
+
+static int __cdecl l_recv(void *L) {
+    char *line = q_pop(&g_in);
+    if (!line) return 0;
+    lua_pushlstring(L, line, strlen(line));
+    free(line);
+    return 1;
+}
+
+/* rome_ai_morale(unit): morale value, morale state (1..7) and the engine unit's address as a hex string, or nothing
+ * when the unit cannot be read. The address identifies a unit for the whole battle: the index in its army's list
+ * does not, and a reinforcement gets a new address when it arrives. */
+static int __cdecl l_morale(void *L) {
+    const uint8_t *ud = ((touserdata_fn)at(RVA_TOUSERDATA))(L, 1);
+    if (!readable(ud, 4)) return 0;
+    const uint8_t *wrapper = *(const uint8_t *const *)ud;
+    if (!readable(wrapper + 4, 4)) return 0;
+    const uint8_t *unit = *(const uint8_t *const *)(wrapper + 4);
+    if (!readable(unit + OFF_UNIT_MORALE_STATE, OFF_UNIT_MORALE + 4 - OFF_UNIT_MORALE_STATE)) return 0;
+    uint32_t state = *(const uint32_t *)(unit + OFF_UNIT_MORALE_STATE);
+    int32_t value = *(const int32_t *)(unit + OFF_UNIT_MORALE);
+    if (state < 1 || state > 7 || value < MORALE_MIN || value > MORALE_MAX) return 0;
+    char addr[16];
+    int n = snprintf(addr, sizeof addr, "%08lx", (unsigned long)(uintptr_t)unit);
+    lua_pushnumber(L, (float)value);
+    lua_pushnumber(L, (float)state);
+    lua_pushlstring(L, addr, (size_t)n);
+    return 3;
+}
+
+static void set_global_fn(void *L, const char *name, int(__cdecl *fn)(void *)) {
+    ((pushcclosure_fn)at(RVA_PUSHCCLOSURE))(L, fn, 0);
+    ((setfield_fn)at(RVA_SETFIELD))(L, LUA_GLOBALSINDEX, name);
+}
+
+/* The battle script runs inside a small Lua wrapper that catches its errors and reports them to the server. So a
+ * broken or missing script never reaches the engine, and the state's stack stays balanced without lua_settop, whose
+ * address is not known. */
+static void run_battle_script(void *L) {
+    char *stale;
+    while ((stale = q_pop(&g_in))) free(stale); /* lines meant for an earlier battle */
+    set_global_fn(L, "rome_ai_send", l_send);
+    set_global_fn(L, "rome_ai_recv", l_recv);
+    set_global_fn(L, "rome_ai_morale", l_morale);
+    char chunk[MAX_PATH + 256];
+    int n = snprintf(chunk, sizeof chunk,
+                     "local ok, err = pcall(dofile, [==[%s\\attila_battle.lua]==])\n"
+                     "if not ok then\n"
+                     "  local msg = (tostring(err):gsub('[%%c\"\\\\]', ' '))\n"
+                     "  rome_ai_send('{\"type\":\"log\",\"msg\":\"' .. msg .. '\"}')\n"
+                     "end",
+                     g_dir);
+    int s = ((loadbuffer_fn)at(RVA_LOADBUFFER))(L, chunk, (size_t)n, "=rome_ai");
+    if (s == 0) s = ((pcall_fn)at(RVA_PCALL))(L, 0, 0, 0);
+    logf_("battle script started in L=%p, status %d", L, s);
+}
+
+/* ------------------------------------------------------------------ */
+/* patched calls                                                       */
+
+/* A battle without a script path gets no script environment. While the server is connected, report a path so the
+ * engine builds one. The engine later loads an empty chunk into it for the missing script, which does nothing. */
+static uintptr_t __thiscall w_has_script(void *path) {
+    uintptr_t r = ((has_script_fn)at(RVA_HAS_SCRIPT))(path);
+    return r || !g_connected ? r : 1;
+}
+
+/* Right after the environment is built: create its Lua state now, so the battle classes are registered, and run our
+ * script before the battle's own scripts load. A historical battle's scripts then see our wrappers in place. */
+static void *__thiscall w_battle_env_ctor(void *self, void *battle, void *state, void *path, int one) {
+    void *r = ((battle_env_ctor_fn)at(RVA_BATTLE_ENV_CTOR))(self, battle, state, path, one);
+    if (g_connected) {
+        void *wrapper = ((get_state_fn)at(RVA_GET_STATE))(self);
+        void *L = wrapper ? *(void **)wrapper : NULL;
+        if (L) run_battle_script(L);
+        else logf_("battle environment %p has no Lua state", self);
+    }
+    return r;
+}
+
+/* ------------------------------------------------------------------ */
+/* network thread                                                      */
 
 /* The hello carries no exe: the server would look for Rome's data files next to it. */
 static const char HELLO[] = "{\"type\":\"hello\",\"version\":1,\"game\":\"attila\"}\n";
@@ -128,7 +309,7 @@ static DWORD WINAPI net_thread(LPVOID arg) {
                 }
                 rlen -= (size_t)(start - rbuf);
                 memmove(rbuf, start, rlen);
-                if (rlen >= sizeof rbuf - 1) rlen = 0; /* oversized line: drop */
+                if (rlen >= sizeof rbuf - 1) rlen = 0; /* a line longer than the buffer: dropped */
             } else if (WSAGetLastError() != WSAEWOULDBLOCK) alive = false;
             else Sleep(5);
         }
@@ -140,6 +321,16 @@ static DWORD WINAPI net_thread(LPVOID arg) {
     return 0;
 }
 
+/* ------------------------------------------------------------------ */
+/* install                                                             */
+
+static bool call_site_ok(uint32_t site, uint32_t target) {
+    const uint8_t *p = at(site);
+    int32_t rel;
+    memcpy(&rel, p + 1, 4);
+    return p[0] == 0xE8 && (uintptr_t)p + 5 + rel == g_base + target;
+}
+
 static bool build_matches(void) {
     const IMAGE_DOS_HEADER *dos = (const IMAGE_DOS_HEADER *)g_base;
     const IMAGE_NT_HEADERS32 *nt = (const IMAGE_NT_HEADERS32 *)(g_base + dos->e_lfanew);
@@ -148,8 +339,35 @@ static bool build_matches(void) {
               (unsigned long)nt->FileHeader.TimeDateStamp, EXPECTED_STAMP);
         return false;
     }
+    for (size_t i = 0; i < COUNT(HAS_SCRIPT_SITES); i++) {
+        if (!call_site_ok(HAS_SCRIPT_SITES[i], RVA_HAS_SCRIPT) || !call_site_ok(BATTLE_ENV_CTOR_SITES[i], RVA_BATTLE_ENV_CTOR)) {
+            logf_("patch site bytes differ from the analysed build - hook disabled");
+            return false;
+        }
+    }
     return true;
 }
+
+static void redirect_call(uint32_t site, void *fn) {
+    DWORD old;
+    uint8_t *p = at(site + 1);
+    int32_t rel = (int32_t)((uintptr_t)fn - (g_base + site + 5));
+    VirtualProtect(p, 4, PAGE_EXECUTE_READWRITE, &old);
+    memcpy(p, &rel, 4);
+    VirtualProtect(p, 4, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), p, 4);
+}
+
+static void install(void) {
+    for (size_t i = 0; i < COUNT(HAS_SCRIPT_SITES); i++) {
+        redirect_call(HAS_SCRIPT_SITES[i], (void *)w_has_script);
+        redirect_call(BATTLE_ENV_CTOR_SITES[i], (void *)w_battle_env_ctor);
+    }
+    logf_("patched");
+}
+
+/* ------------------------------------------------------------------ */
+/* dinput8.dll proxy                                                   */
 
 static HMODULE g_real_dinput8;
 
@@ -187,7 +405,8 @@ __declspec(dllexport) HRESULT WINAPI DllUnregisterServer(void) {
     return f ? f() : E_FAIL;
 }
 
-/* CreateThread is safe inside DllMain because nothing waits for the thread. */
+/* Patching happens inside DllMain: empire.retail.dll is mapped and relocated while its imports load, and patching
+ * later from a thread would race the engine's own startup. CreateThread is safe here because nothing waits for it. */
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved) {
     (void)reserved;
     if (reason != DLL_PROCESS_ATTACH) return TRUE;
@@ -202,6 +421,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved) {
     if (!g_base) return TRUE; /* loaded by another program, such as the launcher */
     logf_("attila_hook loaded (pid %lu), empire.retail.dll at %#lx", GetCurrentProcessId(), (unsigned long)g_base);
     if (!build_matches()) return TRUE;
+    install();
     CloseHandle(CreateThread(NULL, 0, net_thread, NULL, 0, NULL));
     return TRUE;
 }
