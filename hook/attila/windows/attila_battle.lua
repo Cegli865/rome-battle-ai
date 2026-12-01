@@ -250,7 +250,7 @@ local function send_state()
     rome_ai_send(json_object({
         { "type", "state" },
         { "t", tick_count * TICK_MS / 1000 },
-        { "stage", 4 },
+        { "stage", 5 }, -- the battle runs: the server plans only outside Rome's deployment stages 1 to 4
         { "units", raw("[" .. table.concat(units, ",") .. "]") },
     }))
 end
