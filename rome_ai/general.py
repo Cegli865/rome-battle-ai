@@ -305,7 +305,9 @@ class ClaudeCodeGeneral:
         self.proc_system: tuple | None = None  # (battle, system prompt) the running process was started for
         self.pending = 0  # messages sent to the process whose answer has not been read yet
         self.proc_plans = 0  # plans answered by the running process (its conversation length)
+        self.proc_cost = 0.0  # the CLI reports total_cost_usd as a running total of its process, not per answer
         self.last_usage: dict | None = None  # tokens of the last plan, for the battle log
+        self.last_stream: list[dict] | None = None  # messages of the last answer, kept when it took several turns
         self.rate_limit: dict | None = None  # last rate_limit_event info: subscription 5-hour / 7-day usage
 
     def describe(self) -> dict:
@@ -332,6 +334,7 @@ class ClaudeCodeGeneral:
     async def close(self) -> None:
         """End the battle's claude process (a new battle starts a new one)."""
         proc, self.proc, self.proc_system, self.pending, self.proc_plans = self.proc, None, None, 0, 0
+        self.proc_cost = 0.0
         if proc is not None and proc.returncode is None:
             proc.kill()
             try:
@@ -340,6 +343,7 @@ class ClaudeCodeGeneral:
                 pass
 
     async def plan(self, start: BattleStart, state: State, previous: Plan | None) -> Plan:
+        self.last_stream = None
         if self.fresh_process:
             return await self._plan_fresh(start, state, previous)
         _ensure_briefing(start, state)  # before the system prompt, which carries it
@@ -367,7 +371,7 @@ class ClaudeCodeGeneral:
         try:
             # answers come in order; a plan cancelled on pause leaves its answer in the stream - skip those
             while True:
-                res = await asyncio.wait_for(self._read_result(), timeout=120)
+                res, messages = await asyncio.wait_for(self._read_result(), timeout=120)
                 self.pending -= 1
                 if self.pending <= 0:
                     self.pending = 0
@@ -377,9 +381,11 @@ class ClaudeCodeGeneral:
             await self.close()  # don't reuse a process in an unknown state
             raise
         self.proc_plans += 1
-        return self._finish(res)
+        return self._finish(res, messages)
 
-    async def _read_result(self) -> dict:
+    async def _read_result(self) -> tuple[dict, list[dict]]:
+        """The next result, and the assistant and user messages before it: a rejected answer and its error."""
+        messages: list[dict] = []
         while True:
             line = await self.proc.stdout.readline()
             if not line:
@@ -390,24 +396,32 @@ class ClaudeCodeGeneral:
                 continue
             if ev.get("type") == "rate_limit_event":
                 self.rate_limit = ev.get("rate_limit_info")
+            if ev.get("type") in ("assistant", "user"):
+                messages.append(ev)
             if ev.get("type") == "result":
-                return ev
+                return ev, messages
 
-    def _finish(self, res: dict) -> Plan:
+    def _finish(self, res: dict, messages: list[dict] | None = None) -> Plan:
+        total = res.get("total_cost_usd") or 0.0
+        cost, self.proc_cost = total - self.proc_cost, total
+        self.cost_usd += cost
+        # one answer can come as several events that share its message id
+        turns = None if messages is None else len({m["message"].get("id") for m in messages if m.get("type") == "assistant"})
+        if turns is not None and turns > 1:
+            self.last_stream = messages
         if res.get("is_error"):
             raise RuntimeError(f"claude: {res.get('result')}")
         u = res.get("usage") or {}
         tin = u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0)
         self.last_usage = {"input": u.get("input_tokens", 0), "cache_read": u.get("cache_read_input_tokens", 0),
                            "cache_write": u.get("cache_creation_input_tokens", 0), "output": u.get("output_tokens", 0),
-                           "conversation_plans": self.proc_plans, "api_cost_usd": res.get("total_cost_usd")}
+                           "conversation_plans": self.proc_plans, "turns": turns, "cost_usd": round(cost, 6)}
         self.plans += 1
         self.tokens_in += tin
         self.tokens_out += u.get("output_tokens", 0)
-        self.cost_usd += res.get("total_cost_usd") or 0.0
         log.info(
             "usage: %.1fs, %d in / %d out tokens (~$%.3f API-equivalent) | since server start: %d plans, %d in / %d out, ~$%.2f",
-            (res.get("duration_ms") or 0) / 1000, tin, u.get("output_tokens", 0), res.get("total_cost_usd") or 0.0,
+            (res.get("duration_ms") or 0) / 1000, tin, u.get("output_tokens", 0), cost,
             self.plans, self.tokens_in, self.tokens_out, self.cost_usd,
         )
         data = res.get("structured_output")
@@ -439,6 +453,7 @@ class ClaudeCodeGeneral:
             res = json.loads(out)
         except json.JSONDecodeError:
             raise RuntimeError(f"claude -p: unexpected output {out[:300]!r} {err[:300]!r}")
+        self.proc_cost = 0.0
         return self._finish(res)
 
 

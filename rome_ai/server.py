@@ -79,6 +79,7 @@ class BattleSession:
         self.last_rate_limit: dict | None = None
         self.goal_since: dict[int, tuple[tuple[float, float], float]] = {}  # unit -> (move goal, battle time set)
         self.seen_on_field: set[int] = set()  # units that have been on the battlefield in this battle
+        self.logged_reflexes: set[tuple[str, str, float]] = set()  # (group, reflex, battle time it fired)
         self.sides_checked = False
 
     def on_battle_start(self, msg: BattleStart) -> None:
@@ -86,6 +87,7 @@ class BattleSession:
         self.start, self.executor, self.state, self.plan = msg, Executor(msg), None, None
         self.goal_since = {}
         self.seen_on_field = set()
+        self.logged_reflexes = set()
         self.sides_checked = False  # every battle: the hook's attacker flag is unreliable in sieges
         self.positions.clear()
         msg.game = self.game
@@ -291,11 +293,16 @@ class BattleSession:
         if self.executor is None:
             return
         orders = self.executor.tick(msg, self.plan)
+        for (group, reflex), (t, enemy, why) in self.executor.reflexes.fired.items():
+            if (group, reflex, t) not in self.logged_reflexes:
+                self.logged_reflexes.add((group, reflex, t))
+                self._log_event("reflex", t=t, group=group, reflex=reflex, enemy=enemy, why=why)
         msg.reflex_status = self.executor.reflexes.status(self.plan, msg)
         msg.plan_since = self.plan_since
         msg.own_paths = {k: list(v) for k, v in self.executor.paths.items()}
         self._calibrate(msg)
         if orders:
+            self._log_event("orders", t=msg.t, orders=[o.model_dump(by_alias=True, exclude_none=True) for o in orders])
             self.writer.write(dump(Orders(orders=orders)))
             await self.writer.drain()
             log.debug("t=%.1f sent %d orders", msg.t, len(orders))
@@ -395,7 +402,7 @@ class BattleSession:
                 plan = await self.general.plan(self.start, self.state, self.plan)
             except Exception as e:  # keep the last plan; the executor keeps acting on it
                 log.warning("general failed: %s", e)
-                self._log_event("plan_error", error=str(e))
+                self._log_event("plan_error", error=str(e), why=why, stream=getattr(self.general, "last_stream", None))
                 self.failures += 1
                 if self.failures >= FAILS_BEFORE_FALLBACK and not self.fallback:
                     self.fallback = True
@@ -423,7 +430,8 @@ class BattleSession:
                     self._logged_briefing = self.start.briefing  # the static part of the report (map, river, town)
                     self._log_event("briefing", text=self.start.briefing)
                 self._log_event("plan", t=self.state.t, prompt=prompt, plan=plan.model_dump(), seconds=round(time.monotonic() - began, 1),
-                                why=why, skipped_before=self.skipped, usage=getattr(self.general, "last_usage", None))
+                                why=why, skipped_before=self.skipped, usage=getattr(self.general, "last_usage", None),
+                                stream=getattr(self.general, "last_stream", None))
                 rl = getattr(self.general, "rate_limit", None)
                 if rl and rl != self.last_rate_limit:  # subscription usage (claude-code backend), for the overlay
                     self.last_rate_limit = rl
