@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 
 from rome_ai import units_attila, units_db, units_rome
@@ -91,3 +94,31 @@ class AttilaAbilities(unittest.TestCase):
         for key, a in units_attila.ABILITIES.items():
             self.assertTrue(a.name and a.effect, key)
             self.assertEqual(a.kind in ("formation", "stationary"), a.active_s is None, key)
+
+
+class AbilityFile(unittest.TestCase):
+    """A modded game's abilities come from a file that adds to or replaces the default table."""
+
+    def setUp(self):
+        saved = dict(units_attila.ABILITIES)
+        self.addCleanup(lambda: (units_attila.ABILITIES.clear(), units_attila.ABILITIES.update(saved)))
+
+    def write(self, entries: dict) -> Path:
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "abilities.json"
+        path.write_text(json.dumps(entries), encoding="utf-8")
+        return path
+
+    def test_add_and_replace(self):
+        units_attila.add_abilities(self.write({
+            "frenzy": {"name": "Frenzy", "kind": "timed", "effect": "melee attack +20", "active_s": 20, "recharge_s": 90},
+            "mod_shield_ring": {"name": "Shield Ring", "kind": "stationary", "effect": "fronts to all sides"}}))
+        self.assertEqual(units_attila.ABILITIES["frenzy"].recharge_s, 90)
+        self.assertEqual(units_attila.ABILITIES["mod_shield_ring"].kind, "stationary")
+        self.assertIn("form_wedge", units_attila.ABILITIES)
+
+    def test_bad_entries(self):
+        for entry in ({"name": "X", "kind": "toggle", "effect": "e"},
+                      {"name": "X", "kind": "timed", "effect": "e"},
+                      {"name": "X", "kind": "formation", "effect": "e", "active_s": 30, "recharge_s": 60}):
+            with self.assertRaises(ValueError):
+                units_attila.add_abilities(self.write({"mod_x": entry}))

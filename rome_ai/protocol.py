@@ -381,6 +381,16 @@ class Skirmish(BaseModel):
     on: bool
 
 
+# Attila only
+
+
+class AbilityKeys(BaseModel):
+    """Attila: the ability keys the battle script asks each unit for (units_attila.ABILITIES)."""
+
+    type: Literal["abilities"] = "abilities"
+    keys: list[str]
+
+
 SHARED_ORDERS = {"move", "attack", "halt", "fire_at_will"}  # the orders every hook carries out
 ATTILA_ORDERS = SHARED_ORDERS | {"special_ability"}
 

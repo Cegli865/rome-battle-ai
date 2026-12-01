@@ -1,7 +1,9 @@
-"""Total War: Attila unit types, from what the hook reads in the game: no data file is read."""
+"""Total War: Attila unit types, from what the hook reads in the game, and the abilities the general can order."""
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import NamedTuple
 
 # Missile ranges the hook reads from the game, by unit type.
@@ -24,33 +26,32 @@ class Ability(NamedTuple):
     recharge_s: float | None = None
 
 
+KINDS = ("formation", "stationary", "timed")
+ABILITY_FILE = Path(__file__).resolve().parent / "data" / "attila_abilities.json"
+
+
+def _read_abilities(path: Path) -> dict[str, Ability]:
+    out = {}
+    for key, entry in json.loads(path.read_text(encoding="utf-8")).items():
+        a = Ability(**entry)
+        if a.kind not in KINDS or (a.kind == "timed") != (a.active_s is not None) \
+                or (a.active_s is None) != (a.recharge_s is None):
+            raise ValueError(f"{path}: {key}: a timed ability needs active_s and recharge_s, a formation neither, "
+                             f"and kind is one of {KINDS}")
+        out[key] = a
+    return out
+
+
 # The land unit abilities the general can order, from the game's unit_special_abilities and
-# special_ability_phase_stat_effects tables. The battle script asks each unit for exactly these keys. Every formation
-# is refused while an enemy is close.
-ABILITIES = {
-    "form_shield_wall": Ability("Shield Wall", "formation", "missile block +25, shield +15"),
-    "form_hoplite_phalanx": Ability("Spear Wall", "formation", "bracing x3, +15 against cavalry"),
-    "form_pike_wall": Ability("Pike Wall", "formation", "bracing x3, +15 against cavalry"),
-    "form_testudo": Ability("Mobile Testudo", "formation", "missile block +55"),
-    "form_wedge": Ability("Wedge", "formation", "speed x0.75, charge x1.15, melee attack +10"),
-    "form_flying_wedge": Ability("Flying Wedge", "formation", "a wedge-shaped attack formation"),
-    "form_diamond": Ability("Diamond", "formation", "speed x0.9, shield +15"),
-    "form_shield_screen": Ability("Shield Screen", "stationary", "missile block +35, bracing x4, +15 against cavalry"),
-    "form_testudo_defensive": Ability("Stationary Testudo", "stationary", "missile block +55"),
-    "form_pike_square": Ability("Square", "stationary", "a close square, fronts to all sides"),
-    "rapid_advance": Ability("Rapid Advance", "timed", "speed x1.5", 30, 210),
-    "steady_retreat": Ability("Steady", "timed", "speed x0.75, morale +3, better defence", 30, 210),
-    "frenzy": Ability("Frenzy", "timed", "melee attack +10", 30, 210),
-    "frenzied_charge": Ability("Frenzied Charge", "timed", "stronger charge", 30, 210),
-    "frenzied_charge_inf": Ability("Frenzied Charge", "timed", "stronger charge", 30, 210),
-    "killing_spree": Ability("Killing Spree", "timed", "more weapon damage", 60, 150),
-    "cavalry_counter_tactics": Ability("Cavalry Counter-Tactics", "timed", "more damage against cavalry", 30, 150),
-    "headhunt": Ability("Unbreakable", "timed", "morale cannot break", 30, 210),
-    "use_the_whip": Ability("Use the Whip", "timed", "better defence and fatigue resistance, then more fatigue",
-                            15, 210),
-    "precision_shot": Ability("Precision Shot", "timed", "missile damage x1.5", 30, 210),
-    "quick_reload": Ability("Barrage", "timed", "shoots more often", 30, 210),
-}
+# special_ability_phase_stat_effects tables. The server sends their keys to the battle script, which asks each unit
+# for exactly these. Every formation is refused while an enemy is close.
+ABILITIES = _read_abilities(ABILITY_FILE)
+
+
+def add_abilities(path: Path) -> None:
+    """A modded game's abilities: the file's entries add to or replace the default ones."""
+    ABILITIES.update(_read_abilities(path))
+
 
 # The engine's code for the formation in use (the hook's special_formation), where known.
 FORMATION_CODES = {2: "form_diamond", 6: "form_hoplite_phalanx", 7: "form_shield_screen", 10: "form_wedge"}

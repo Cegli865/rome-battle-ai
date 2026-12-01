@@ -20,11 +20,11 @@ import math
 import time
 from pathlib import Path
 
-from . import prompts
+from . import prompts, units_attila
 from .executor import ARRIVED_M, Executor
 from .general import General, make_general
 from .plan import Plan
-from .protocol import BattleEnd, BattleStart, BuildingStatus, Buildings, Control, Hello, Log, Crossings, Orders, Pause, PlatformsRaw, Streets, WallsRaw, TerrainMasks, TerrainMsg, RawState, Resume, Retaken, State, dump, parse_game_message
+from .protocol import AbilityKeys, BattleEnd, BattleStart, BuildingStatus, Buildings, Control, Hello, Log, Crossings, Orders, Pause, PlatformsRaw, Streets, WallsRaw, TerrainMasks, TerrainMsg, RawState, Resume, Retaken, State, dump, parse_game_message
 
 log = logging.getLogger("rome_ai")
 
@@ -489,6 +489,8 @@ def make_handler(general: General, plan_interval: float):
                         use_game_exe(msg.exe)
                 elif isinstance(msg, BattleStart):
                     session.on_battle_start(msg)
+                    if session.game == "attila":
+                        writer.write(dump(AbilityKeys(keys=list(units_attila.ABILITIES))))
                     writer.write(dump(Control(take=True)))  # hand our alliance from the game AI to us
                 elif isinstance(msg, State):
                     await session.on_state(msg)
@@ -594,6 +596,8 @@ def main() -> None:
     p.add_argument("--fresh-process", action="store_true",
                    help="claude-code: start a new claude process for every plan instead of one per battle")
     p.add_argument("--prompts", type=Path, help=f"folder of the prompt files, laid out as the default {PROMPTS}")
+    p.add_argument("--attila-abilities", type=Path, help="JSON file of Attila abilities for a modded game, laid out "
+                   f"as {units_attila.ABILITY_FILE}: its entries add to or replace the default ones")
     p.add_argument("--plan-interval", type=float, default=8.0, help=f"seconds between plans (while any unit is within {CONTACT_M:.0f} m of the enemy: {CONTACT_INTERVAL:.0f} s)")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=7777)
@@ -604,6 +608,8 @@ def main() -> None:
         logging.getLogger(noisy).setLevel(logging.WARNING)
     if a.prompts:
         PROMPTS = a.prompts
+    if a.attila_abilities:
+        units_attila.add_abilities(a.attila_abilities)
     general = make_general(a.backend, a.model, a.base_url, a.effort, a.claude_bin, a.fresh_process)
     try:
         asyncio.run(serve(a.host, a.port, general, a.plan_interval))

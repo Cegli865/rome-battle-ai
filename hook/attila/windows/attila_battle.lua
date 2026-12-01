@@ -290,20 +290,16 @@ local MORALE_STATES = { "impetuous", "eager", "confident", "steady", "shaken", "
 local FATIGUE_MAX = 10000
 local FATIGUE_STATES = { "fresh", "active", "winded", "tired", "very tired", "exhausted" }
 
--- The ability keys the server knows (units_attila.ABILITIES). can_perform_special_ability is true for each ability of
--- the unit's type, also while it is active or recharging, so each unit is asked once.
-local ABILITY_KEYS = {
-    "form_shield_wall", "form_hoplite_phalanx", "form_pike_wall", "form_testudo", "form_wedge", "form_flying_wedge",
-    "form_diamond", "form_shield_screen", "form_testudo_defensive", "form_pike_square", "rapid_advance",
-    "steady_retreat", "frenzy", "frenzied_charge", "frenzied_charge_inf", "killing_spree", "cavalry_counter_tactics",
-    "headhunt", "use_the_whip", "precision_shot", "quick_reload",
-}
+-- The ability keys the server knows, from its "abilities" message. can_perform_special_ability is true for each
+-- ability of the unit's type, also while it is active or recharging, so each unit is asked once.
+local ability_keys
 local unit_abilities = {} -- unit id -> its ability keys as a JSON array, false for none
 
 local function abilities(id, unit)
+    if not ability_keys then return nil end
     if unit_abilities[id] == nil then
         local keys = {}
-        for _, key in ipairs(ABILITY_KEYS) do
+        for _, key in ipairs(ability_keys) do
             if try(unit, "can_perform_special_ability", key) == true then keys[#keys + 1] = json_string(key) end
         end
         unit_abilities[id] = #keys > 0 and raw("[" .. table.concat(keys, ",") .. "]")
@@ -691,6 +687,8 @@ local function read_server()
             for _, o in ipairs(m.orders or {}) do run_order(o) end
         elseif m.type == "control" then
             run_control(m)
+        elseif m.type == "abilities" then
+            ability_keys, unit_abilities = m.keys or {}, {}
         end
     end
 end

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import unittest
 
-from rome_ai.protocol import Attack, BattleStart, Control, Hello, Move, Orders, SpecialAbility, State, dump, parse_game_message
+from rome_ai.protocol import AbilityKeys, Attack, BattleStart, Control, Hello, Move, Orders, SpecialAbility, State, dump, parse_game_message
 
 # One unit as the Attila battle script writes it (attila_battle.lua, unit_json).
 ATTILA_UNIT = ('{"id":20101,"alliance":1,"name":"att_test_spears","category":"infantry","class":"spearmen",'
@@ -60,6 +60,10 @@ class ServerMessages(unittest.TestCase):
         self.assertEqual(json.loads(dump(SpecialAbility(unit=20101))), {"cmd": "special_ability", "unit": 20101})
         self.assertEqual(json.loads(dump(SpecialAbility(unit=20101, ability="frenzy"))),
                          {"cmd": "special_ability", "unit": 20101, "ability": "frenzy"})
+
+    def test_ability_keys(self):
+        self.assertEqual(json.loads(dump(AbilityKeys(keys=["form_wedge", "frenzy"]))),
+                         {"type": "abilities", "keys": ["form_wedge", "frenzy"]})
 
     def test_control(self):
         self.assertEqual(json.loads(dump(Control(take=False))), {"type": "control", "take": False})
