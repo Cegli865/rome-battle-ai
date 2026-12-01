@@ -108,19 +108,6 @@
   },
   "GroupOrder": {
    "properties": {
-    "ability_enemy_within_m": {
-     "anyOf": [
-      {
-       "type": "number"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null,
-     "description": "With use_ability=true: use it only once the nearest enemy is closer than this (e.g. 40 for a warcry just before the charge); omitted = as soon as it is ready",
-     "title": "Ability Enemy Within M"
-    },
     "attack_from": {
      "default": "front",
      "description": "attack: side of the target to hit (its own left/right/rear, from the way it faces); for left/right/rear the units first go round to that side, then charge",
@@ -149,18 +136,6 @@
      "default": null,
      "description": "attack (required): shoot = shoot at the target from a distance (missile units); melee = charge it and fight hand to hand (any unit - also archers, horse archers, elephants with archers on board). Independent of fire_at_will",
      "title": "Attack Type"
-    },
-    "charge_without_phalanx": {
-     "default": false,
-     "description": "attack, phalanx / schiltrom units: charge at a run all the way and fight without the phalanx (a deliberate choice; by default they walk the last metres and fight in it)",
-     "title": "Charge Without Phalanx",
-     "type": "boolean"
-    },
-    "drop_equipment": {
-     "default": false,
-     "description": "Units of the group carrying a ram, ladders or a siege tower leave it on the spot (they move and fight faster without it, but can no longer use it)",
-     "title": "Drop Equipment",
-     "type": "boolean"
     },
     "engage_within_m": {
      "anyOf": [
@@ -200,25 +175,6 @@
      "default": null,
      "description": "Missile units (also archers on elephants, horse archers): shoot by themselves at enemies in range (true) or only at an ordered target (false) - also while the unit charges with attack_type=melee",
      "title": "Fire At Will"
-    },
-    "formation": {
-     "anyOf": [
-      {
-       "enum": [
-        "square",
-        "horde",
-        "wedge",
-        "shield_wall"
-       ],
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null,
-     "description": "Game formation to adopt; only works if the unit type supports it (phalanx and schiltrom are not set here: the executor handles them)",
-     "title": "Formation"
     },
     "keep_range_m": {
      "anyOf": [
@@ -264,22 +220,6 @@
      "title": "On Target Lost",
      "type": "string"
     },
-    "path": {
-     "anyOf": [
-      {
-       "items": {
-        "type": "string"
-       },
-       "type": "array"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null,
-     "description": "move, in a town: node ids of the TOWN GRAPH to walk through in order, e.g. ['G4', '85', '79', 'P'] or ['W27', 'T5w', '51', 'P']; used instead of waypoints",
-     "title": "Path"
-    },
     "positions": {
      "anyOf": [
       {
@@ -298,19 +238,6 @@
      "default": null,
      "description": "move: free formation - one [x, y] or [x, y, facing_deg] per unit, in the order of unit_ids: each unit goes to its own point (and turns its front that way). Any shape: a square facing all four sides, two lines, a wedge, a reserve behind the centre, a screen of skirmishers. Replaces shape/spacing_m/target_point; a point without facing uses facing_deg",
      "title": "Positions"
-    },
-    "rally": {
-     "anyOf": [
-      {
-       "type": "boolean"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null,
-     "description": "General's unit only: switch its RALLY ability on (true) or off (false) - it steadies the morale of nearby units",
-     "title": "Rally"
     },
     "ranks": {
      "anyOf": [
@@ -357,40 +284,11 @@
      "title": "Shape",
      "type": "string"
     },
-    "skirmish": {
-     "anyOf": [
-      {
-       "type": "boolean"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null,
-     "description": "Missile units: skirmish mode (the game keeps them out of melee)",
-     "title": "Skirmish"
-    },
     "spacing_m": {
      "default": 5.0,
      "description": "move: line = the GAP between the edges of neighbouring units' fronts, NOT centre to centre (2-5 = a closed line, more leaves holes); column = distance between unit centres. Metres",
      "title": "Spacing M",
      "type": "number"
-    },
-    "target_building": {
-     "anyOf": [
-      {
-       "type": "integer"
-      },
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null,
-     "description": "attack_building: town graph node of a gate, tower or wall section (e.g. 'G1', 'T5w', 'W27')",
-     "title": "Target Building"
     },
     "target_point": {
      "anyOf": [
@@ -425,7 +323,6 @@
      "enum": [
       "move",
       "attack",
-      "attack_building",
       "halt",
       "withdraw"
      ],
@@ -439,19 +336,6 @@
      },
      "title": "Unit Ids",
      "type": "array"
-    },
-    "use_ability": {
-     "anyOf": [
-      {
-       "type": "boolean"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null,
-     "description": "true: units of the group switch on / use their special ability (warcry, druid chant, screeching women, cantabrian circle, flaming ammunition) as soon as it is ready; false: switch a toggled ability (e.g. flaming ammunition) off",
-     "title": "Use Ability"
     },
     "waypoints": {
      "anyOf": [
@@ -581,12 +465,6 @@
      "description": "attack (required): shoot = shoot at the target from a distance (missile units); melee = charge it and fight hand to hand (any unit - also archers, horse archers, elephants with archers on board). Independent of fire_at_will",
      "title": "Attack Type"
     },
-    "charge_without_phalanx": {
-     "default": false,
-     "description": "attack, phalanx / schiltrom units: charge at a run all the way and fight without the phalanx (a deliberate choice; by default they walk the last metres and fight in it)",
-     "title": "Charge Without Phalanx",
-     "type": "boolean"
-    },
     "distance_m": {
      "anyOf": [
       {
@@ -612,37 +490,6 @@
      "default": null,
      "description": "move: front direction on arrival",
      "title": "Facing Deg"
-    },
-    "formation": {
-     "anyOf": [
-      {
-       "enum": [
-        "square",
-        "horde",
-        "wedge",
-        "shield_wall"
-       ],
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null,
-     "title": "Formation"
-    },
-    "on": {
-     "anyOf": [
-      {
-       "type": "boolean"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null,
-     "description": "ability / rally",
-     "title": "On"
     },
     "run": {
      "default": true,
@@ -671,10 +518,7 @@
       "move",
       "fall_back",
       "hold",
-      "withdraw",
-      "ability",
-      "rally",
-      "formation"
+      "withdraw"
      ],
      "title": "Type",
      "type": "string"
@@ -685,41 +529,6 @@
     "attack_type"
    ],
    "title": "ReflexOrder",
-   "type": "object"
-  },
-  "RouteRequest": {
-   "properties": {
-    "avoid": {
-     "description": "nodes the route must not pass through, e.g. where an enemy phalanx blocks the street",
-     "items": {
-      "type": "string"
-     },
-     "title": "Avoid",
-     "type": "array"
-    },
-    "from_node": {
-     "description": "TOWN GRAPH node to start from: a gate G.., a breach W.. or any street node",
-     "title": "From Node",
-     "type": "string"
-    },
-    "to_node": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "default": null,
-     "description": "node to reach; omitted = the town square P",
-     "title": "To Node"
-    }
-   },
-   "required": [
-    "from_node"
-   ],
-   "title": "RouteRequest",
    "type": "object"
   },
   "Target": {
@@ -811,22 +620,6 @@
    "description": "A short note (1-2 sentences) to yourself for your next plans - your memory of this battle: what you are trying over the next minute, what the enemy keeps doing, what worked or failed (e.g. 'his cavalry went round our west end twice - keep the reserve there'; 'chasing over the bridge cost us 2 units - stay on our bank'). Your last notes are shown in every report",
    "title": "Note",
    "type": "string"
-  },
-  "route_requests": {
-   "anyOf": [
-    {
-     "items": {
-      "$ref": "#/$defs/RouteRequest"
-     },
-     "type": "array"
-    },
-    {
-     "type": "null"
-    }
-   ],
-   "default": null,
-   "description": "Town battles only, optional: ask for more routes (e.g. around a blocked street); they are shown as REQUESTED ROUTES in the next message",
-   "title": "Route Requests"
   },
   "unit_groups": {
    "anyOf": [

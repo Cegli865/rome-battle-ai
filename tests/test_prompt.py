@@ -14,7 +14,7 @@ from pathlib import Path
 
 from rome_ai import prompts
 from rome_ai.general import RuleGeneral, _user_message, system_prompt
-from rome_ai.plan import Plan
+from rome_ai.plan import plan_schema
 from rome_ai.protocol import BattleStart, MapInfo, State, Unit
 
 from .support import GameData, check_expected
@@ -76,7 +76,7 @@ class Prompt(GameData):
 
     def test_plan_schema(self):
         check_expected(self, f"{self.game}_plan_schema.json",
-                       json.dumps(Plan.model_json_schema(), indent=1, sort_keys=True) + "\n")
+                       json.dumps(plan_schema(self.game), indent=1, sort_keys=True) + "\n")
 
 
 class AttilaPrompt(Prompt):
@@ -95,6 +95,10 @@ class PromptFiles(unittest.TestCase):
     def test_markers(self):
         root = self.files("A {game}.\n\n{{one}}\n\n{{missing}}\n\nB", "people only\n## one\n- first\n- second\n")
         self.assertEqual(prompts.load("rules", "rome-remastered", root), "A Rome: Total War.\n\n- first\n- second\n\nB")
+
+    def test_marker_inside_a_line(self):
+        root = self.files("units{{extra}} for missile units\n{{gone}}\nend", "## extra\n, skirmish\n")
+        self.assertEqual(prompts.load("rules", "rome-remastered", root), "units, skirmish for missile units\nend")
 
     def test_section_without_marker(self):
         root = self.files("A", "## spelt_wrong\n- line\n")

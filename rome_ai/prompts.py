@@ -2,7 +2,7 @@
 
 In a shared file, {game} is the game's name and {{name}} is the section "## name" of the same file in the game's
 folder; a game file is a preamble for people, then only such sections. A marker whose section the game lacks
-inserts nothing.
+inserts nothing, and when the marker fills its whole line, the line goes too.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from pathlib import Path
 PROMPTS = Path(__file__).resolve().parents[1] / "prompts"
 GAMES = {"rome-remastered": ("rome", "Rome: Total War"), "attila": ("attila", "Total War: Attila")}
 MARKER = re.compile(r"\{\{([a-z_]+)\}\}")
+LINE_MARKER = re.compile(r"^\{\{([a-z_]+)\}\}\n", re.MULTILINE)
 
 
 def sections(text: str) -> dict[str, str]:
@@ -35,5 +36,7 @@ def load(kind: str, game: str, root: Path = PROMPTS) -> str:
     unused = set(own) - set(MARKER.findall(shared))
     if unused:  # a misspelt section name would silently drop text from the prompt
         raise ValueError(f"{root / folder / kind}.md: no marker in the shared file for {sorted(unused)}")
-    text = MARKER.sub(lambda m: own.get(m.group(1), ""), shared.replace("{game}", name))
+    text = shared.replace("{game}", name)
+    text = LINE_MARKER.sub(lambda m: own[m.group(1)] + "\n" if own.get(m.group(1)) else "", text)
+    text = MARKER.sub(lambda m: own.get(m.group(1), ""), text)
     return re.sub(r"\n{3,}", "\n\n", text)  # an empty section leaves its blank lines behind

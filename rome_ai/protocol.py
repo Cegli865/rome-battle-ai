@@ -371,6 +371,8 @@ class Skirmish(BaseModel):
     on: bool
 
 
+SHARED_ORDERS = {"move", "attack", "halt", "withdraw", "fire_at_will"}  # the orders every hook carries out
+
 Order = Annotated[Union[Move, Attack, AttackBuilding, Halt, DropEngine, SpecialAbility, Rally, Withdraw, Turn, Formation, FireAtWill, Skirmish], Field(discriminator="cmd")]
 
 

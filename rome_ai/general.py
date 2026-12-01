@@ -20,7 +20,7 @@ from typing import Protocol
 
 from .describe import describe
 from .geometry import alive, centroid, dist, nearest
-from .plan import GroupOrder, Lookahead, Plan
+from .plan import GroupOrder, Lookahead, Plan, plan_schema
 
 # the rule-based general does not look ahead: the required look-ahead entries say so
 NO_LOOKAHEAD = [Lookahead(in_s=t, expect="(rule-based general: no look-ahead)") for t in (2, 5, 10)]
@@ -299,7 +299,6 @@ class ClaudeCodeGeneral:
         self.cost_usd = 0.0  # what the same calls would cost on the API; on a subscription they count toward plan limits
         self.model = model
         self.effort = effort
-        self.schema = json.dumps(Plan.model_json_schema())
         # one `claude` process per battle (stream-json in/out, the conversation goes on) unless fresh_process
         self.fresh_process = fresh_process
         self.proc: asyncio.subprocess.Process | None = None
@@ -313,13 +312,13 @@ class ClaudeCodeGeneral:
         return {"backend": "claude-code", "model": self.model, "effort": self.effort,
                 "process": "fresh per plan" if self.fresh_process else "one per battle"}
 
-    def _args(self) -> tuple[list[str], dict | None]:
+    def _args(self, game: str) -> tuple[list[str], dict | None]:
         haiku = "haiku" in self.model
         # Haiku has no effort levels, and with Claude Code's default thinking budget a plan took ~65 s;
         # MAX_THINKING_TOKENS=0 brings it to ~10 s.
         env = dict(os.environ, MAX_THINKING_TOKENS="0") if haiku else None
         effort = [] if haiku else ["--effort", self.effort]
-        args = ["--model", self.model, *effort, "--json-schema", self.schema, "--tools", "",
+        args = ["--model", self.model, *effort, "--json-schema", json.dumps(plan_schema(game)), "--tools", "",
                 "--no-session-persistence", "--strict-mcp-config", "--setting-sources", ""]
         return args, env
 
@@ -352,7 +351,7 @@ class ClaudeCodeGeneral:
         if self.proc is None or self.proc.returncode is not None or self.proc_system != key:
             # a new battle, or the briefing changed (e.g. the town graph arrived): a new conversation
             await self.close()
-            args, env = self._args()
+            args, env = self._args(start.game)
             self.proc = await asyncio.create_subprocess_exec(
                 self.bin, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                 "--system-prompt-file", self._system_prompt_file(system), *args,
@@ -419,7 +418,7 @@ class ClaudeCodeGeneral:
 
     async def _plan_fresh(self, start: BattleStart, state: State, previous: Plan | None) -> Plan:
         """The old way: a new `claude -p` for every plan."""
-        args, env = self._args()
+        args, env = self._args(start.game)
         proc = await asyncio.create_subprocess_exec(
             self.bin, "-p",
             "--output-format", "json",
@@ -484,7 +483,7 @@ class OpenAIGeneral:
         system = (
             system_prompt(self.system, self.rules, start.briefing, self.strategy)
             + "\n\nAnswer with a single json object that matches this JSON Schema (no other text):\n"
-            + json.dumps(Plan.model_json_schema(), separators=(",", ":"))
+            + json.dumps(plan_schema(start.game), separators=(",", ":"))
             + '\nExample: {"intent":"Hold the hill, cavalry on the left flank.","groups":[{"name":"line","unit_ids":[65537,65538],'
             '"task":"move","target_point":[120,-300],"shape":"line","spacing_m":4,"facing_deg":180},'
             '{"name":"horse","unit_ids":[65540],"task":"move","target_point":[60,-420],"waypoints":[[40,-350]],"run":true}]}'

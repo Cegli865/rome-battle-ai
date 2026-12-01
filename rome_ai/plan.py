@@ -246,3 +246,29 @@ class Plan(BaseModel):
     route_requests: list[RouteRequest] | None = Field(
         default=None, description="Town battles only, optional: ask for more routes (e.g. around a blocked street); "
                                   "they are shown as REQUESTED ROUTES in the next message")
+
+
+# Plan options that only the Rome hooks carry out: the Attila schema leaves them out.
+ROME_ONLY_FIELDS = {
+    "Plan": ["route_requests"],
+    "GroupOrder": ["path", "target_building", "formation", "charge_without_phalanx", "skirmish", "use_ability",
+                   "ability_enemy_within_m", "rally", "drop_equipment"],
+    "ReflexOrder": ["charge_without_phalanx", "on", "formation"],
+}
+ROME_ONLY_VALUES = {("GroupOrder", "task"): ["attack_building"], ("ReflexOrder", "type"): ["ability", "rally", "formation"]}
+
+
+def plan_schema(game: str) -> dict:
+    """The JSON schema of a plan for the game: the model is offered only the options the game's hook carries out."""
+    schema = Plan.model_json_schema()
+    if game != "attila":
+        return schema
+    for model, fields in ROME_ONLY_FIELDS.items():
+        d = schema if model == "Plan" else schema["$defs"][model]
+        for f in fields:
+            del d["properties"][f]
+    for (model, field), values in ROME_ONLY_VALUES.items():
+        prop = schema["$defs"][model]["properties"][field]
+        prop["enum"] = [v for v in prop["enum"] if v not in values]
+    del schema["$defs"]["RouteRequest"]
+    return schema

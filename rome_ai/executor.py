@@ -18,7 +18,7 @@ import math
 
 from .geometry import centroid, dist, surrounded, unit_vec
 from .plan import GroupOrder, Plan
-from .protocol import Attack, AttackBuilding, BattleStart, DropEngine, Rally, SpecialAbility, Withdraw, FireAtWill, Formation, Halt, Move, Order, Skirmish, State, Unit
+from .protocol import SHARED_ORDERS, Attack, AttackBuilding, BattleStart, DropEngine, Rally, SpecialAbility, Withdraw, FireAtWill, Formation, Halt, Move, Order, Skirmish, State, Unit
 
 # Physical size of a man in formation (metres of frontage per man), used to turn "ranks" into a width in men and
 # a line into unit frontages. Not tactics, just geometry.
@@ -142,6 +142,8 @@ class Executor:
                 o = orders.get(u.id)
                 if o is not None and self._changed(u, o, state.t):
                     out.append(o)
+        if self.start.game == "attila":  # its hook carries out only the shared orders
+            out = [o for o in out if o.cmd in SHARED_ORDERS]
         return out
 
     def _phalanx(self, u: Unit, g: GroupOrder, o: Order | None, by_id, now: float
