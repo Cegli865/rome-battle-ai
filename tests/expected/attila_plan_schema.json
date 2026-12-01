@@ -108,6 +108,32 @@
   },
   "GroupOrder": {
    "properties": {
+    "ability": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "With use_ability: the key of the ability (from UNIT TYPES); units of the group without it ignore it",
+     "title": "Ability"
+    },
+    "ability_enemy_within_m": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "With use_ability=true: use it only once the nearest enemy is closer than this (e.g. 40 for a warcry just before the charge); omitted = as soon as it is ready",
+     "title": "Ability Enemy Within M"
+    },
     "attack_from": {
      "default": "front",
      "description": "attack: side of the target to hit (its own left/right/rear, from the way it faces); for left/right/rear the units first go round to that side, then charge",
@@ -336,6 +362,19 @@
      "title": "Unit Ids",
      "type": "array"
     },
+    "use_ability": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "true: units of the group switch on the ability named in ability, as soon as it is ready; false: switch a formation off (timed abilities run out by themselves)",
+     "title": "Use Ability"
+    },
     "waypoints": {
      "anyOf": [
       {
@@ -429,6 +468,19 @@
   },
   "ReflexOrder": {
    "properties": {
+    "ability": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "ability: the key of the ability (from UNIT TYPES)",
+     "title": "Ability"
+    },
     "attack_from": {
      "anyOf": [
       {
@@ -490,6 +542,19 @@
      "description": "move: front direction on arrival",
      "title": "Facing Deg"
     },
+    "on": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "ability: on (default) or off",
+     "title": "On"
+    },
     "run": {
      "default": true,
      "title": "Run",
@@ -516,7 +581,8 @@
       "attack",
       "move",
       "fall_back",
-      "hold"
+      "hold",
+      "ability"
      ],
      "title": "Type",
      "type": "string"
