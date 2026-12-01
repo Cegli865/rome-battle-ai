@@ -1,0 +1,855 @@
+{
+ "$defs": {
+  "Event": {
+   "properties": {
+    "at_least": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "near / in_zone: how many enemies (default 1)",
+     "title": "At Least"
+    },
+    "seconds": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "after / predicted_contact",
+     "title": "Seconds"
+    },
+    "side": {
+     "anyOf": [
+      {
+       "enum": [
+        "ally",
+        "enemy"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "routed: whose unit",
+     "title": "Side"
+    },
+    "type": {
+     "enum": [
+      "near",
+      "engaged",
+      "routed",
+      "in_zone",
+      "morale_below",
+      "arrived",
+      "after",
+      "out_of_ammo",
+      "predicted_contact"
+     ],
+     "title": "Type",
+     "type": "string"
+    },
+    "value": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "morale_below: 0..1",
+     "title": "Value"
+    },
+    "within_m": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "near",
+     "title": "Within M"
+    },
+    "zone": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "in_zone: a river crossing 'C1' (on it or at its exit on your bank), the town square 'P', a town graph node id, or a circle 'x,y,r' in metres",
+     "title": "Zone"
+    }
+   },
+   "required": [
+    "type"
+   ],
+   "title": "Event",
+   "type": "object"
+  },
+  "GroupOrder": {
+   "properties": {
+    "ability_enemy_within_m": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "With use_ability=true: use it only once the nearest enemy is closer than this (e.g. 40 for a warcry just before the charge); omitted = as soon as it is ready",
+     "title": "Ability Enemy Within M"
+    },
+    "attack_from": {
+     "default": "front",
+     "description": "attack: side of the target to hit (its own left/right/rear, from the way it faces); for left/right/rear the units first go round to that side, then charge",
+     "enum": [
+      "front",
+      "left",
+      "right",
+      "rear"
+     ],
+     "title": "Attack From",
+     "type": "string"
+    },
+    "attack_type": {
+     "anyOf": [
+      {
+       "enum": [
+        "shoot",
+        "melee"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "attack (required): shoot = shoot at the target from a distance (missile units); melee = charge it and fight hand to hand (any unit - also archers, horse archers, elephants with archers on board). Independent of fire_at_will",
+     "title": "Attack Type"
+    },
+    "charge_without_phalanx": {
+     "default": false,
+     "description": "attack, phalanx / schiltrom units: charge at a run all the way and fight without the phalanx (a deliberate choice; by default they walk the last metres and fight in it)",
+     "title": "Charge Without Phalanx",
+     "type": "boolean"
+    },
+    "drop_equipment": {
+     "default": false,
+     "description": "Units of the group carrying a ram, ladders or a siege tower leave it on the spot (they move and fight faster without it, but can no longer use it)",
+     "title": "Drop Equipment",
+     "type": "boolean"
+    },
+    "engage_within_m": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "move/halt: reflex - a unit attacks any enemy that comes closer than this to its place, and goes back to its place when no enemy is that close; omitted = never leaves its place on its own",
+     "title": "Engage Within M"
+    },
+    "facing_deg": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "move: direction the front faces on arrival, degrees, 0 = north (+y), 90 = east; omitted = direction of march",
+     "title": "Facing Deg"
+    },
+    "fire_at_will": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Missile units (also archers on elephants, horse archers): shoot by themselves at enemies in range (true) or only at an ordered target (false) - also while the unit charges with attack_type=melee",
+     "title": "Fire At Will"
+    },
+    "formation": {
+     "anyOf": [
+      {
+       "enum": [
+        "square",
+        "horde",
+        "wedge",
+        "shield_wall"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Game formation to adopt; only works if the unit type supports it (phalanx and schiltrom are not set here: the executor handles them)",
+     "title": "Formation"
+    },
+    "keep_range_m": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Reflex for any unit (any task except a melee attack, where it is ignored) - our own, not the game's skirmish mode: when an enemy comes closer than this, the unit runs back to keep this distance, then carries on with its task. Useful for missile units, and for the general to keep away from charging cavalry",
+     "title": "Keep Range M"
+    },
+    "last_resort": {
+     "default": false,
+     "description": "Marks a group that breaks a GAME RULE because the battle is otherwise lost.",
+     "title": "Last Resort",
+     "type": "boolean"
+    },
+    "lookahead": {
+     "description": "REQUIRED for every group: exactly three entries, for 2, 5 and 10 s ahead - what you expect this group to face by then and a reflex to answer it (null if nothing needs answering)",
+     "items": {
+      "$ref": "#/$defs/Lookahead"
+     },
+     "maxItems": 3,
+     "minItems": 3,
+     "title": "Lookahead",
+     "type": "array"
+    },
+    "name": {
+     "description": "Short label, e.g. 'left cavalry'",
+     "title": "Name",
+     "type": "string"
+    },
+    "on_target_lost": {
+     "default": "nearest",
+     "description": "attack: when the target dies or routs, each unit attacks the nearest fighting enemy (nearest) or stops (halt)",
+     "enum": [
+      "nearest",
+      "halt"
+     ],
+     "title": "On Target Lost",
+     "type": "string"
+    },
+    "path": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "move, in a town: node ids of the TOWN GRAPH to walk through in order, e.g. ['G4', '85', '79', 'P'] or ['W27', 'T5w', '51', 'P']; used instead of waypoints",
+     "title": "Path"
+    },
+    "positions": {
+     "anyOf": [
+      {
+       "items": {
+        "items": {
+         "type": "number"
+        },
+        "type": "array"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "move: free formation - one [x, y] or [x, y, facing_deg] per unit, in the order of unit_ids: each unit goes to its own point (and turns its front that way). Any shape: a square facing all four sides, two lines, a wedge, a reserve behind the centre, a screen of skirmishers. Replaces shape/spacing_m/target_point; a point without facing uses facing_deg",
+     "title": "Positions"
+    },
+    "rally": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "General's unit only: switch its RALLY ability on (true) or off (false) - it steadies the morale of nearby units",
+     "title": "Rally"
+    },
+    "ranks": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "move: depth of each unit's formation in ranks (frontage = men / ranks); omitted = the game's default",
+     "title": "Ranks"
+    },
+    "reflexes": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/$defs/Reflex"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Conditional orders: if the event happens before your next plan, the group switches to the order at once (e.g. charge the enemy that reaches the bridge exit, fall back when cavalry comes within 80 m)",
+     "title": "Reflexes"
+    },
+    "run": {
+     "default": false,
+     "title": "Run",
+     "type": "boolean"
+    },
+    "shape": {
+     "default": "none",
+     "description": "move: line = side by side across the facing direction; column = one behind the other along the way in; none = every unit goes to target_point itself",
+     "enum": [
+      "line",
+      "column",
+      "none"
+     ],
+     "title": "Shape",
+     "type": "string"
+    },
+    "skirmish": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "Missile units: skirmish mode (the game keeps them out of melee)",
+     "title": "Skirmish"
+    },
+    "spacing_m": {
+     "default": 5.0,
+     "description": "move: line = the GAP between the edges of neighbouring units' fronts, NOT centre to centre (2-5 = a closed line, more leaves holes); column = distance between unit centres. Metres",
+     "title": "Spacing M",
+     "type": "number"
+    },
+    "target_building": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "attack_building: town graph node of a gate, tower or wall section (e.g. 'G1', 'T5w', 'W27')",
+     "title": "Target Building"
+    },
+    "target_point": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "move: [x, y] in metres - centre of the line or head of the column; omitted with a path = its last node",
+     "title": "Target Point"
+    },
+    "target_unit": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "attack: enemy unit id",
+     "title": "Target Unit"
+    },
+    "task": {
+     "enum": [
+      "move",
+      "attack",
+      "attack_building",
+      "halt",
+      "withdraw"
+     ],
+     "title": "Task",
+     "type": "string"
+    },
+    "unit_ids": {
+     "description": "Units of the group. shape=line: west to east if the front faces north or south, north to south if it faces east or west (map directions, not the troops' left/right); shape=column: front to back",
+     "items": {
+      "type": "integer"
+     },
+     "title": "Unit Ids",
+     "type": "array"
+    },
+    "use_ability": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "true: units of the group switch on / use their special ability (warcry, druid chant, screeching women, cantabrian circle, flaming ammunition) as soon as it is ready; false: switch a toggled ability (e.g. flaming ammunition) off",
+     "title": "Use Ability"
+    },
+    "waypoints": {
+     "anyOf": [
+      {
+       "items": {
+        "items": {
+         "type": "number"
+        },
+        "type": "array"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "move: [[x, y], ...] points to pass on the way, in order, before target_point",
+     "title": "Waypoints"
+    }
+   },
+   "required": [
+    "name",
+    "unit_ids",
+    "task",
+    "lookahead",
+    "attack_type"
+   ],
+   "title": "GroupOrder",
+   "type": "object"
+  },
+  "Lookahead": {
+   "description": "One step of a group's look ahead: what you expect by then, and the reflex that answers it (or none).",
+   "properties": {
+    "expect": {
+     "description": "what you expect this group to face or do by then, in a few words (e.g. 'enemy cavalry #10007 reaches our right flank', 'nothing new')",
+     "title": "Expect",
+     "type": "string"
+    },
+    "in_s": {
+     "description": "seconds from now: one entry each for 2, 5 and 10",
+     "enum": [
+      2,
+      5,
+      10
+     ],
+     "title": "In S",
+     "type": "integer"
+    },
+    "reflex": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Reflex"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "the conditional order that answers it the moment it happens; null when nothing needs answering"
+    }
+   },
+   "required": [
+    "in_s",
+    "expect"
+   ],
+   "title": "Lookahead",
+   "type": "object"
+  },
+  "Reflex": {
+   "description": "When the event happens, the group drops its task and carries out the order instead (until the next plan).\nChecked twice a second by the executor, without asking you; each reflex fires once.",
+   "properties": {
+    "ally_target": {
+     "$ref": "#/$defs/Target"
+    },
+    "enemy_target": {
+     "$ref": "#/$defs/Target"
+    },
+    "event": {
+     "$ref": "#/$defs/Event"
+    },
+    "order": {
+     "$ref": "#/$defs/ReflexOrder"
+    }
+   },
+   "required": [
+    "event",
+    "order"
+   ],
+   "title": "Reflex",
+   "type": "object"
+  },
+  "ReflexOrder": {
+   "properties": {
+    "attack_from": {
+     "anyOf": [
+      {
+       "enum": [
+        "front",
+        "left",
+        "right",
+        "rear"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Attack From"
+    },
+    "attack_type": {
+     "anyOf": [
+      {
+       "enum": [
+        "shoot",
+        "melee"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "attack (required): shoot = shoot at the target from a distance (missile units); melee = charge it and fight hand to hand (any unit - also archers, horse archers, elephants with archers on board). Independent of fire_at_will",
+     "title": "Attack Type"
+    },
+    "charge_without_phalanx": {
+     "default": false,
+     "description": "attack, phalanx / schiltrom units: charge at a run all the way and fight without the phalanx (a deliberate choice; by default they walk the last metres and fight in it)",
+     "title": "Charge Without Phalanx",
+     "type": "boolean"
+    },
+    "distance_m": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "fall_back (default 60)",
+     "title": "Distance M"
+    },
+    "facing_deg": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "move: front direction on arrival",
+     "title": "Facing Deg"
+    },
+    "formation": {
+     "anyOf": [
+      {
+       "enum": [
+        "square",
+        "horde",
+        "wedge",
+        "shield_wall"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Formation"
+    },
+    "on": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "ability / rally",
+     "title": "On"
+    },
+    "run": {
+     "default": true,
+     "title": "Run",
+     "type": "boolean"
+    },
+    "target_point": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "move: [x, y]",
+     "title": "Target Point"
+    },
+    "type": {
+     "enum": [
+      "attack",
+      "move",
+      "fall_back",
+      "hold",
+      "withdraw",
+      "ability",
+      "rally",
+      "formation"
+     ],
+     "title": "Type",
+     "type": "string"
+    }
+   },
+   "required": [
+    "type",
+    "attack_type"
+   ],
+   "title": "ReflexOrder",
+   "type": "object"
+  },
+  "RouteRequest": {
+   "properties": {
+    "avoid": {
+     "description": "nodes the route must not pass through, e.g. where an enemy phalanx blocks the street",
+     "items": {
+      "type": "string"
+     },
+     "title": "Avoid",
+     "type": "array"
+    },
+    "from_node": {
+     "description": "TOWN GRAPH node to start from: a gate G.., a breach W.. or any street node",
+     "title": "From Node",
+     "type": "string"
+    },
+    "to_node": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "node to reach; omitted = the town square P",
+     "title": "To Node"
+    }
+   },
+   "required": [
+    "from_node"
+   ],
+   "title": "RouteRequest",
+   "type": "object"
+  },
+  "Target": {
+   "description": "Which units a reflex watches: the reflex's own group, any unit of that side, listed units, or named groups.",
+   "properties": {
+    "groups": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Groups"
+    },
+    "kind": {
+     "default": "any",
+     "description": "self = the units of this group (ally_target only); any = every unit of that side; units = the ids in units; groups = every unit of the named groups (from unit_groups, or names of groups of this plan)",
+     "enum": [
+      "self",
+      "any",
+      "units",
+      "groups"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "units": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "title": "Units"
+    }
+   },
+   "title": "Target",
+   "type": "object"
+  },
+  "UnitGroup": {
+   "properties": {
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "units": {
+     "description": "unit ids, yours or the enemy's; a unit can be in several groups",
+     "items": {
+      "type": "integer"
+     },
+     "title": "Units",
+     "type": "array"
+    }
+   },
+   "required": [
+    "name",
+    "units"
+   ],
+   "title": "UnitGroup",
+   "type": "object"
+  }
+ },
+ "properties": {
+  "groups": {
+   "items": {
+    "$ref": "#/$defs/GroupOrder"
+   },
+   "title": "Groups",
+   "type": "array"
+  },
+  "intent": {
+   "description": "One or two sentences: the overall idea of the plan",
+   "title": "Intent",
+   "type": "string"
+  },
+  "note": {
+   "description": "A short note (1-2 sentences) to yourself for your next plans - your memory of this battle: what you are trying over the next minute, what the enemy keeps doing, what worked or failed (e.g. 'his cavalry went round our west end twice - keep the reserve there'; 'chasing over the bridge cost us 2 units - stay on our bank'). Your last notes are shown in every report",
+   "title": "Note",
+   "type": "string"
+  },
+  "route_requests": {
+   "anyOf": [
+    {
+     "items": {
+      "$ref": "#/$defs/RouteRequest"
+     },
+     "type": "array"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Town battles only, optional: ask for more routes (e.g. around a blocked street); they are shown as REQUESTED ROUTES in the next message",
+   "title": "Route Requests"
+  },
+  "unit_groups": {
+   "anyOf": [
+    {
+     "items": {
+      "$ref": "#/$defs/UnitGroup"
+     },
+     "type": "array"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Optional named sets of units of either side, for reflex targets (e.g. 'enemy cavalry', 'right flank'); a unit can be in several. Redefine them in every plan",
+   "title": "Unit Groups"
+  }
+ },
+ "required": [
+  "intent",
+  "note",
+  "groups"
+ ],
+ "title": "Plan",
+ "type": "object"
+}

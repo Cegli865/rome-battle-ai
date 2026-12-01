@@ -1,0 +1,40 @@
+Map 4000x4000m, x=east, y=north. You are defending. Unit lines: #id name kind (x,y) men/max mMORALE% [LOST n = men lost in the last 15 s, UNDER FIRE = losses without an enemy within 40 m] [formation] [action>#target]; foe = nearest enemy, distance and direction; TARGETED BY = enemy units whose current order is to attack this unit (distance, what they are doing). SURROUNDED = enemies on all sides close by, there is no free side to get away through. range = the reach of the unit's missile weapon and how many enemies are within it (OUT OF RANGE = none). ORDERED TO = where the unit has been ordered to go (for enemy units: the enemy player's own order - where he is sending it, at a walk or a RUN), distance and direction from the unit. kind: inf/cav/msl(missile)/art(artillery)/GENERAL, spear/hvy/lgt/skrm. facing D° = where the unit's front faces; moving / running / going D° Nm/s = the direction it is actually moving in and its speed (it can differ from facing, e.g. a unit backing away). Degrees: 0 = north, 90 = east, 180 = south, 270 = west, clockwise - the same as facing_deg in your plan.
+Battle time 42s. YOU ARE THE DEFENDER - but battles are almost never decided by the time limit: win the fight, and answer every move the enemy makes.
+Your army centre (0,332); enemy centre (80,-90), 430m to the S.
+Terrain: open grassland
+
+YOUR UNITS (5 fighting):
+  #20101 equites GENERAL/hvy (0,340) 30/30 m80 front 17m (7 men) rally off facing 180°; foe #10101 442m S
+  #20102 hastati inf/hvy (-60,300) 160/160 m80 front 48m (40 men) facing 180°; foe #10101 400m S; range 35m - OUT OF RANGE (nearest foe 400m)
+  #20103 triarii inf/spear (0,300) 80/80 m80 PHALANX front 20m (20 men) facing 180°; foe #10101 402m S
+  #20104 archers msl/msl (60,320) 120/120 m80 ammo 90% front 48m (30 men) facing 180°; foe #10102 424m S; range 160m - OUT OF RANGE (nearest foe 424m)
+  #20105 onager art (0,400) 20/20 m80 front 30m (5 men) 0 machines - ALL DESTROYED, harmless facing 180°; foe #10101 502m S
+
+ENEMY UNITS (2 fighting):
+  #10101 hastati inf/hvy (-40,-100) 160/160 m80 front 48m (40 men) moving facing 0°; foe #20102 400m N; range 35m - OUT OF RANGE (nearest foe 400m)
+  #10102 equites cav/lgt (200,-80) 60/60 m80 front 36m (15 men) running facing 315°; foe #20104 424m N
+
+Give the updated plan.
+
+=== with a plan in force ===
+
+Map 4000x4000m, x=east, y=north. You are defending. Unit lines: #id name kind (x,y) men/max mMORALE% [LOST n = men lost in the last 15 s, UNDER FIRE = losses without an enemy within 40 m] [formation] [action>#target]; foe = nearest enemy, distance and direction; TARGETED BY = enemy units whose current order is to attack this unit (distance, what they are doing). SURROUNDED = enemies on all sides close by, there is no free side to get away through. range = the reach of the unit's missile weapon and how many enemies are within it (OUT OF RANGE = none). ORDERED TO = where the unit has been ordered to go (for enemy units: the enemy player's own order - where he is sending it, at a walk or a RUN), distance and direction from the unit. kind: inf/cav/msl(missile)/art(artillery)/GENERAL, spear/hvy/lgt/skrm. facing D° = where the unit's front faces; moving / running / going D° Nm/s = the direction it is actually moving in and its speed (it can differ from facing, e.g. a unit backing away). Degrees: 0 = north, 90 = east, 180 = south, 270 = west, clockwise - the same as facing_deg in your plan.
+Battle time 42s. YOU ARE THE DEFENDER - but battles are almost never decided by the time limit: win the fight, and answer every move the enemy makes.
+Your army centre (0,332); enemy centre (80,-90), 430m to the S.
+Terrain: open grassland
+
+YOUR UNITS (5 fighting):
+  #20101 equites GENERAL/hvy (0,340) 30/30 m80 front 17m (7 men) rally off facing 180°; foe #10101 442m S
+  #20102 hastati inf/hvy (-60,300) 160/160 m80 front 48m (40 men) facing 180°; foe #10101 400m S; range 35m - OUT OF RANGE (nearest foe 400m)
+  #20103 triarii inf/spear (0,300) 80/80 m80 PHALANX front 20m (20 men) facing 180°; foe #10101 402m S
+  #20104 archers msl/msl (60,320) 120/120 m80 ammo 90% front 48m (30 men) facing 180°; foe #10102 424m S; range 160m - OUT OF RANGE (nearest foe 424m)
+  #20105 onager art (0,400) 20/20 m80 front 30m (5 men) 0 machines - ALL DESTROYED, harmless facing 180°; foe #10101 502m S
+
+ENEMY UNITS (2 fighting):
+  #10101 hastati inf/hvy (-40,-100) 160/160 m80 front 48m (40 men) moving facing 0°; foe #20102 400m N; range 35m - OUT OF RANGE (nearest foe 400m)
+  #10102 equites cav/lgt (200,-80) 60/60 m80 front 36m (15 men) running facing 315°; foe #20104 424m N
+
+YOUR CURRENT PLAN (in force for 2 s - units may not have moved on it yet; that is not a sign it failed):
+{"intent":"pin them with the infantry, cavalry round the flank","groups":[{"name":"infantry","unit_ids":[20101,20102,20103],"task":"attack","target_unit":10101,"attack_type":"melee","lookahead":[{"in_s":2,"expect":"(rule-based general: no look-ahead)"},{"in_s":5,"expect":"(rule-based general: no look-ahead)"},{"in_s":10,"expect":"(rule-based general: no look-ahead)"}]},{"name":"archers","unit_ids":[20104],"task":"attack","target_unit":10102,"keep_range_m":60.0,"attack_type":"shoot","fire_at_will":true,"skirmish":true,"lookahead":[{"in_s":2,"expect":"(rule-based general: no look-ahead)"},{"in_s":5,"expect":"(rule-based general: no look-ahead)"},{"in_s":10,"expect":"(rule-based general: no look-ahead)"}]},{"name":"rest","unit_ids":[20105],"task":"halt","lookahead":[{"in_s":2,"expect":"(rule-based general: no look-ahead)"},{"in_s":5,"expect":"(rule-based general: no look-ahead)"},{"in_s":10,"expect":"(rule-based general: no look-ahead)"}]}]}
+
+Give the updated plan.
