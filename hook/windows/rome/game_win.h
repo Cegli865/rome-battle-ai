@@ -3,7 +3,7 @@
  *
  * The exe is linked at 0x140000000 but uses ASLR, so addresses are kept as RVAs (offsets from the image base)
  * and turned into real addresses with g_img = the base the exe was loaded at.
- * Same source as the Linux build (hook/game.h), compiled with MSVC: functions are at other addresses, a few
+ * Same source as the Linux build (hook/linux/rome/game.h), compiled with MSVC: functions are at other addresses, a few
  * structures are laid out differently (noted below), vtable slots are shifted.
  * Anything set to 0 is not found yet: the hook skips that feature. */
 #pragma once

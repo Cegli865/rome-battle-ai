@@ -99,8 +99,8 @@ To **wersja w budowie**. Zmienia się z dnia na dzień i sporo rzeczy jest jeszc
   git clone https://github.com/Cegli865/rome-battle-ai.git ~/rome-battle-ai
   ```
 
-  W klonie nie ma zbudowanego hooka: pobierz `librome_ai.so` z **Releases** do `~/rome-battle-ai/hook/` albo
-  skompiluj go sam (potrzebne `gcc` i `make`): `make -C ~/rome-battle-ai/hook`.
+  W klonie nie ma zbudowanego hooka: pobierz `librome_ai.so` z **Releases** do `~/rome-battle-ai/hook/linux/rome/` albo
+  skompiluj go sam (potrzebne `gcc` i `make`): `make -C ~/rome-battle-ai/hook/linux/rome`.
 
 **Krok 2 - zainstaluj część w Pythonie** (jednorazowo). Otwórz terminal i wpisz:
 
@@ -125,7 +125,7 @@ normalnie. Żaden plik gry nie jest zmieniany.
 Windowsowa wersja hooka to plik `dinput8.dll`, który gra wczytuje ze swojego folderu.
 
 **Krok 1 - pobierz moda.** Pobierz albo sklonuj repozytorium jak wyżej (np. do `C:\rome-battle-ai`) i weź
-`dinput8.dll` z **Releases** albo zbuduj go sam na Linuksie z MinGW-w64: `make -C hook-windows`.
+`dinput8.dll` z **Releases** albo zbuduj go sam na Linuksie z MinGW-w64: `make -C hook/windows/rome`.
 
 **Krok 2 - zainstaluj część w Pythonie** (raz), w PowerShellu albo wierszu poleceń:
 
@@ -195,7 +195,7 @@ długo albo wcale nie wczytują bitew w miastach - dzieje się tak też bez moda
 
 3. Każda bitwa jest zapisywana w `logs/battle-*.jsonl`: co generał widział i co postanowił. Własny log moda
    (połączenie, przejęcie armii, wykonane rozkazy) to na Linuksie zwykle `~/.local/share/rome-ai/hook.log` - Steam
-   uruchamia grę w kontenerze, który nie może zapisywać do folderu moda (inaczej log jest w `hook/hook.log`) - a na
+   uruchamia grę w kontenerze, który nie może zapisywać do folderu moda (inaczej log jest w `hook/linux/rome/hook.log`) - a na
    Windowsie `rome_ai_hook.log` obok `dinput8.dll` (albo w `%LOCALAPPDATA%\rome-ai\`).
 
 4. Po grze zatrzymaj serwer klawiszami **Ctrl+C**. Gdy następnym razem uruchomisz grę bez serwera, działa ona
@@ -224,11 +224,11 @@ Oba pliki są wczytywane przed każdą bitwą.
 Projekt to niewielki **harness agenta** wokół modelu językowego: budowanie obrazu bitwy, schemat planu, którym
 model odpowiada, pętla i wykonawca, który zamienia plany na rozkazy w grze.
 
-### Hook (C, `hook/` i `hook-windows/`)
+### Hook (C, `hook/linux/rome/` i `hook/windows/rome/`)
 
 - Linux: ładowany do procesu gry przez `LD_PRELOAD` w `launch.sh`. Windows: gra wczytuje go jako `dinput8.dll` ze
   swojego folderu - to pośrednik, który przekazuje DirectInput dalej do prawdziwej DLL-ki systemu. Żaden plik gry
-  na dysku nie jest zmieniany. Obie wersje mają tę samą logikę; w `hook-windows/` są windowsowe adresy i układy
+  na dysku nie jest zmieniany. Obie wersje mają tę samą logikę; w `hook/windows/rome/` są windowsowe adresy i układy
   struktur (windowsowa gra jest skompilowana innym kompilatorem, więc wiele z nich jest innych).
 - Podmienia w pamięci jeden wskaźnik: funkcję aktualizacji bitwy wywoływaną w każdym kroku gry. Od tej chwili
   gra w każdym kroku woła hook, w swoim głównym wątku, a hook najpierw wywołuje oryginalną funkcję.

@@ -100,8 +100,8 @@ This is **work in progress**. It changes from day to day, and plenty of things a
   git clone https://github.com/Cegli865/rome-battle-ai.git ~/rome-battle-ai
   ```
 
-  A clone has no built hook: download `librome_ai.so` from **Releases** into `~/rome-battle-ai/hook/`, or compile
-  it yourself (needs `gcc` and `make`): `make -C ~/rome-battle-ai/hook`.
+  A clone has no built hook: download `librome_ai.so` from **Releases** into `~/rome-battle-ai/hook/linux/rome/`, or compile
+  it yourself (needs `gcc` and `make`): `make -C ~/rome-battle-ai/hook/linux/rome`.
 
 **Step 2 - install the Python part** (once). Open a terminal and run:
 
@@ -126,7 +126,7 @@ exactly as usual. No game file is ever modified.
 The Windows version of the hook is a `dinput8.dll` that the game loads from its own folder.
 
 **Step 1 - get the mod.** Download or clone the repository as above (into e.g. `C:\rome-battle-ai`) and get
-`dinput8.dll` from **Releases**, or build it yourself on Linux with MinGW-w64: `make -C hook-windows`.
+`dinput8.dll` from **Releases**, or build it yourself on Linux with MinGW-w64: `make -C hook/windows/rome`.
 
 **Step 2 - install the Python part** (once), in PowerShell or the command prompt:
 
@@ -196,7 +196,7 @@ load town battles very slowly or not at all - that happens without the mod too; 
 
 3. Every battle is logged to `logs/battle-*.jsonl`: what the general saw and what it decided. The mod's own log
    (connection, taking control, orders carried out) is usually `~/.local/share/rome-ai/hook.log` on Linux - Steam
-   runs the game in a container that cannot write into the mod folder (otherwise it is `hook/hook.log`) - and
+   runs the game in a container that cannot write into the mod folder (otherwise it is `hook/linux/rome/hook.log`) - and
    `rome_ai_hook.log` next to `dinput8.dll` on Windows (or `%LOCALAPPDATA%\rome-ai\`).
 
 4. When you are done, stop the server with **Ctrl+C**. The next time you start the game without the server,
@@ -225,11 +225,11 @@ Both are re-read before every battle.
 The project is a small **agent harness** around a language model: an observation builder, a plan schema the
 model answers with, a loop, and an executor that turns plans into game orders.
 
-### The hook (C, `hook/` and `hook-windows/`)
+### The hook (C, `hook/linux/rome/` and `hook/windows/rome/`)
 
 - Linux: loaded into the game process with `LD_PRELOAD` by `launch.sh`. Windows: the game loads it as
   `dinput8.dll` from its own folder - a proxy that passes DirectInput on to the system's real DLL. No file of the
-  game is changed on disk. The two builds share the same logic; `hook-windows/` has the Windows addresses and
+  game is changed on disk. The two builds share the same logic; `hook/windows/rome/` has the Windows addresses and
   structure layouts (the Windows game is built with another compiler, so many of them differ).
 - It replaces one pointer in memory: the game's per-tick battle update. From then on the game calls the hook on
   every tick, on the game's own main thread, and the hook calls the original function first.

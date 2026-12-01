@@ -4,14 +4,14 @@ __pycache__/
 *.pyc
 
 # hook build output and runtime files
-hook/*.so
-hook/*.so.tmp
-hook/hook.log
-hook/probe/
-hook/PROBE
-hook-windows/*.dll
-hook-windows/*.dll.tmp
-hook-windows/probe/
+hook/linux/rome/*.so
+hook/linux/rome/*.so.tmp
+hook/linux/rome/hook.log
+hook/linux/rome/probe/
+hook/linux/rome/PROBE
+hook/windows/rome/*.dll
+hook/windows/rome/*.dll.tmp
+hook/windows/rome/probe/
 
 # battle logs (local, can be attached to issues)
 logs/
