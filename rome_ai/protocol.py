@@ -6,6 +6,8 @@ The Python side is the server; the game hook connects as a client.
 game -> ai:  hello, battle_start, state, battle_end
 ai -> game:  orders
 
+Unit fields, messages and orders are grouped by game: shared by Rome and Attila, Rome only, Attila only.
+
 Order commands map 1:1 onto the game's own battle script commands
 (unit_order_move, unit_order_attack_unit, unit_order_halt, ...), so the hook
 only has to forward them to the matching engine handler.
@@ -27,6 +29,7 @@ UnitAction = Literal["idle", "moving", "running", "melee", "shooting", "routing"
 
 
 class Unit(BaseModel):
+    # Shared. Attila sends fatigue 0 and no ammo yet.
     id: int
     alliance: int  # 0 = player side, 1 = AI side (as in the game's alliance index)
     name: str  # e.g. "roman hastati"
@@ -40,6 +43,10 @@ class Unit(BaseModel):
     morale: float  # 0..1
     fatigue: float  # 0 = fresh, 1 = exhausted
     ammo: float | None = None  # 0..1, None for units without missiles
+    on_field: bool = True  # False: not on the battlefield (reinforcements not arrived yet, or withdrawn)
+    action: UnitAction = "idle"
+    target: int | None = None  # unit id this unit is engaging, if any
+    # Rome only
     formation: str = "unknown"  # current FORMATION_TYPE: square, phalanx, testudo, wedge, schiltrom, ...
     engines: int = 0  # siege engines carried (ram, ladders, siege tower)
     engine_type: int = -1  # raw SIEGE_ENGINE_TYPE
@@ -54,10 +61,7 @@ class Unit(BaseModel):
     dest: list[float] | None = None  # final move destination in the unit's order queue (whoever gave the order)
     order_run: bool = False  # its current order (move or attack) is at a run
     game_ai: bool = False  # left to the game's own AI while it uses its siege equipment (our orders are ignored)
-    on_field: bool = True  # False: not on the battlefield (reinforcements not arrived yet, or withdrawn)
-    action: UnitAction = "idle"
-    target: int | None = None  # unit id this unit is engaging, if any
-    # Attila only: the game's unit class (inf_mel, inf_spr, cav_shk, ...), the morale state as the unit card names it
+    # Attila only. The game's unit class (inf_mel, inf_spr, cav_shk, ...), the morale state as the unit card names it
     # (impetuous, eager, confident, steady, shaken, broken, shattered) and the missile range read from the game.
     game_class: str | None = None
     morale_state: str | None = None
@@ -92,7 +96,7 @@ class BattleStart(BaseModel):
     player_is_attacker: bool = True
     battle_type: int = 2  # game conflict type: 0 successful ambush, 1 failed ambush, 2 normal, 3 siege, 4 sally
     can_withdraw: bool | None = None  # may the AI's units leave this battle with the withdraw order (None = unknown)
-    map: MapInfo = MapInfo()
+    map: MapInfo = MapInfo()  # Rome only, as are battle_type and can_withdraw: Attila sends their defaults
     # Filled in by the server when the hook's terrain message arrives (not part of the wire message).
     terrain: TerrainMsg | None = Field(default=None, exclude=True)
     masks: TerrainMasks | None = Field(default=None, exclude=True)
@@ -151,17 +155,14 @@ class BattleEnd(BaseModel):
     winner_alliance: int | None = None
 
 
-class Pause(BaseModel):
-    """No battle ticks for a few seconds: game paused, in a menu, or the battle was left."""
-
-    type: Literal["pause"] = "pause"
-
-
 class Log(BaseModel):
     """A line from the hook's log, mirrored over the socket."""
 
     type: Literal["log"] = "log"
     msg: str
+
+
+# Rome only: terrain, towns, river crossings, pause and resume, retaken units and raw reports
 
 
 class TerrainMsg(BaseModel):
@@ -235,6 +236,12 @@ class Crossings(BaseModel):
     links: list[dict]
 
 
+class Pause(BaseModel):
+    """No battle ticks for a few seconds: game paused, in a menu, or the battle was left."""
+
+    type: Literal["pause"] = "pause"
+
+
 class Resume(BaseModel):
     type: Literal["resume"] = "resume"
 
@@ -280,6 +287,9 @@ def parse_game_message(line: str | bytes) -> Hello | BattleStart | State | RawSt
 # --- ai -> game -------------------------------------------------------------
 
 
+# Shared
+
+
 class Move(BaseModel):
     cmd: Literal["move"] = "move"  # unit_order_move (unit_order_move_to_orientation when facing is set)
     unit: int
@@ -298,6 +308,25 @@ class Attack(BaseModel):
     melee: bool = False  # missile units: charge in hand to hand instead of shooting (the game's ATTACK_TYPE)
 
 
+class Halt(BaseModel):
+    cmd: Literal["halt"] = "halt"  # unit_order_halt
+    unit: int
+
+
+class Withdraw(BaseModel):
+    cmd: Literal["withdraw"] = "withdraw"  # UNIT::order_withdraw: the unit leaves the battlefield
+    unit: int
+
+
+class FireAtWill(BaseModel):
+    cmd: Literal["fire_at_will"] = "fire_at_will"  # unit_set_fire_at_will_mode
+    unit: int
+    on: bool
+
+
+# Rome only
+
+
 class AttackBuilding(BaseModel):
     cmd: Literal["attack_building"] = "attack_building"  # UNIT::order_attack(BUILDING_BATTLE*): gates, walls, towers
     unit: int
@@ -305,18 +334,8 @@ class AttackBuilding(BaseModel):
     run: bool = False
 
 
-class Halt(BaseModel):
-    cmd: Literal["halt"] = "halt"  # unit_order_halt
-    unit: int
-
-
 class SpecialAbility(BaseModel):
     cmd: Literal["special_ability"] = "special_ability"  # unit_use_special_ability (warcry, chant, ...)
-    unit: int
-
-
-class Withdraw(BaseModel):
-    cmd: Literal["withdraw"] = "withdraw"  # UNIT::order_withdraw: the unit leaves the battlefield
     unit: int
 
 
@@ -343,12 +362,6 @@ class Formation(BaseModel):
     # FORMATION_TYPE: horde 0, column 1, square 2, wedge 3, square_hollow 4, testudo 5, phalanx 6, schiltrom 7, shield_wall 8.
     # Only formations the unit supports have an effect (phalanx for pikes, testudo for legionaries, ...).
     formation: Literal["square", "horde", "column", "wedge", "square_hollow", "testudo", "phalanx", "schiltrom", "shield_wall"]
-
-
-class FireAtWill(BaseModel):
-    cmd: Literal["fire_at_will"] = "fire_at_will"  # unit_set_fire_at_will_mode
-    unit: int
-    on: bool
 
 
 class Skirmish(BaseModel):
