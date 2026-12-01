@@ -27,7 +27,7 @@ Re-read before every battle (no server restart needed); only lines starting with
 {{chariots}}
 {{elephants_charge}}
 {{town_attack}}
-- When your army is broken - only a few units are left and the enemy has an overwhelming advantage - stop running around the map with ANY unit (the general, missile units, cavalry, anyone). For every remaining unit choose one of two: a last charge at the weakest enemy unit nearby (an honourable end), or leaving the battlefield with task=withdraw - only if withdrawal is possible; if it is not, the last charge is the only choice. Do not give such units keep_range_m any more. Never keep fleeing in circles.
+{{broken_army}}
 {{hiding}}
 {{town_entries}}
 - Against an enemy with much more cavalry than you, do not stand in one long line with open ends and nothing behind it - it is easily outflanked. Form a compact block (or a square with fronts to all sides) from the start, or rest a flank on an obstacle (a wall, a wood, a river), and keep a reserve behind the line. The moment you see enemy cavalry going round a flank, react at once (refuse that flank or close into a square) - do not wait until it is behind you.

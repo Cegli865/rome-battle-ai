@@ -16,7 +16,7 @@ group that breaks one.
 {{elephants_and_chariots}}
 {{phalanx}}
 {{fatigue}}
-- task=withdraw takes a unit off the battlefield only if the briefing says WITHDRAWAL IS POSSIBLE. A unit with keep_range_m backs off from every enemy that comes near, for as long as it is set.
+{{withdraw}}
 {{hiding}}
 - Give every unit a task in every plan. Units left out of the plan stand still and do nothing.
 - Hard rule for the general: whenever any enemy unit is within 200 m of the general, every order you give the general's unit has run=true - no exceptions, even for a short move inside your own formation. A walking general is caught by enemy cavalry.

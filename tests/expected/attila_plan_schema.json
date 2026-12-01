@@ -323,8 +323,7 @@
      "enum": [
       "move",
       "attack",
-      "halt",
-      "withdraw"
+      "halt"
      ],
      "title": "Task",
      "type": "string"
@@ -517,8 +516,7 @@
       "attack",
       "move",
       "fall_back",
-      "hold",
-      "withdraw"
+      "hold"
      ],
      "title": "Type",
      "type": "string"

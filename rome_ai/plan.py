@@ -248,14 +248,16 @@ class Plan(BaseModel):
                                   "they are shown as REQUESTED ROUTES in the next message")
 
 
-# Plan options that only the Rome hooks carry out: the Attila schema leaves them out.
+# Plan options that only the Rome hooks carry out: the Attila schema leaves them out. Attila battles have no
+# withdraw, as the game's own AI never withdraws.
 ROME_ONLY_FIELDS = {
     "Plan": ["route_requests"],
     "GroupOrder": ["path", "target_building", "formation", "charge_without_phalanx", "skirmish", "use_ability",
                    "ability_enemy_within_m", "rally", "drop_equipment"],
     "ReflexOrder": ["charge_without_phalanx", "on", "formation"],
 }
-ROME_ONLY_VALUES = {("GroupOrder", "task"): ["attack_building"], ("ReflexOrder", "type"): ["ability", "rally", "formation"]}
+ROME_ONLY_VALUES = {("GroupOrder", "task"): ["attack_building", "withdraw"],
+                    ("ReflexOrder", "type"): ["withdraw", "ability", "rally", "formation"]}
 
 
 def plan_schema(game: str) -> dict:

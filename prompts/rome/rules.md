@@ -29,3 +29,6 @@ Game rules for the AI general: Rome: Total War Remastered parts, inserted at the
 
 ## hiding
 - Units that "hide in forest" / "hide well in forest" / "hide in long grass" / "hide anywhere" (see UNIT TYPES) are invisible to the enemy while they stand still in that terrain (forest on the TERRAIN MAP). A hidden unit that moves or shoots gives itself away.
+
+## withdraw
+- task=withdraw takes a unit off the battlefield only if the briefing says WITHDRAWAL IS POSSIBLE. A unit with keep_range_m backs off from every enemy that comes near, for as long as it is set.

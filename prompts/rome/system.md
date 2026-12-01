@@ -28,3 +28,9 @@ Towns: the TOWN GRAPH is the game's own street network: places (nodes) joined by
 
 ## bridge_example
  spearmen at a bridge {"event": {"type": "in_zone", "zone": "C1", "at_least": 2}, "order": {"type": "attack"}};
+
+## withdraw_task
+- withdraw: the units leave the battlefield by the game's own withdraw order (they walk off the map by   themselves and are saved). Use it instead of marching to a map edge.
+
+## reflex_withdraw
+, withdraw

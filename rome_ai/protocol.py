@@ -314,11 +314,6 @@ class Halt(BaseModel):
     unit: int
 
 
-class Withdraw(BaseModel):
-    cmd: Literal["withdraw"] = "withdraw"  # UNIT::order_withdraw: the unit leaves the battlefield
-    unit: int
-
-
 class FireAtWill(BaseModel):
     cmd: Literal["fire_at_will"] = "fire_at_will"  # unit_set_fire_at_will_mode
     unit: int
@@ -326,6 +321,11 @@ class FireAtWill(BaseModel):
 
 
 # Rome only
+
+
+class Withdraw(BaseModel):
+    cmd: Literal["withdraw"] = "withdraw"  # UNIT::order_withdraw: the unit leaves the battlefield
+    unit: int
 
 
 class AttackBuilding(BaseModel):
@@ -371,7 +371,7 @@ class Skirmish(BaseModel):
     on: bool
 
 
-SHARED_ORDERS = {"move", "attack", "halt", "withdraw", "fire_at_will"}  # the orders every hook carries out
+SHARED_ORDERS = {"move", "attack", "halt", "fire_at_will"}  # the orders every hook carries out
 
 Order = Annotated[Union[Move, Attack, AttackBuilding, Halt, DropEngine, SpecialAbility, Rally, Withdraw, Turn, Formation, FireAtWill, Skirmish], Field(discriminator="cmd")]
 

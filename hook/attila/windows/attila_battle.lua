@@ -569,7 +569,6 @@ function ORDERS.attack(uc, o, e)
 end
 
 function ORDERS.halt(uc) uc:halt() end
-function ORDERS.withdraw(uc) uc:withdraw(true) end
 function ORDERS.fire_at_will(uc, o) uc:fire_at_will(o.on == true) end
 
 local skipped = {}

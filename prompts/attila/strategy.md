@@ -8,3 +8,6 @@ Strategy for the AI general: Total War: Attila parts, inserted at the {{name}} m
 
 ## cavalry_against_spears
 - Cavalry against spearmen: do not charge spear or pike infantry from the front. Hit them in the flank or the rear (attack_from=left/right/rear) or pick another target. A frontal charge on spears is only a last resort.
+
+## broken_army
+- When your army is broken - only a few units are left and the enemy has an overwhelming advantage - stop running around the map with ANY unit (the general, missile units, cavalry, anyone). Every remaining unit makes a last charge at the weakest enemy unit nearby. Do not give such units keep_range_m any more. Never keep fleeing in circles.
