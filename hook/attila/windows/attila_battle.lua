@@ -53,17 +53,117 @@ end
 
 local function raw(json) return { raw = json } end
 
+-- Decodes the server's JSON lines: objects, arrays, strings, numbers, true, false, null (as nil).
+-- It scans bytes and uses no Lua patterns: the decoder's first version, built on string.find, failed on every line
+-- in the game although it worked in standard Lua 5.1.
+local function json_decode(text)
+    local pos = 1
+    local byte, sub = string.byte, string.sub
+    local SPACE = { [32] = true, [9] = true, [10] = true, [13] = true }
+    local NUMBER = {}
+    local digits = "0123456789+-.eE"
+    for i = 1, #digits do NUMBER[byte(digits, i)] = true end
+    local ESCAPES = { n = "\n", t = "\t", r = "\r", b = "\b", f = "\f" }
+    local value
+
+    local function ws()
+        while SPACE[byte(text, pos)] do pos = pos + 1 end
+    end
+    local function expect(c)
+        ws()
+        if sub(text, pos, pos) ~= c then error("expected " .. c .. " at " .. pos) end
+        pos = pos + 1
+    end
+    local function str()
+        expect('"')
+        local out = {}
+        while true do
+            local c = sub(text, pos, pos)
+            if c == "" then error("unterminated string") end
+            pos = pos + 1
+            if c == '"' then return table.concat(out) end
+            if c == "\\" then
+                local e = sub(text, pos, pos)
+                if e == "u" then
+                    local code = tonumber(sub(text, pos + 1, pos + 4), 16) or 63
+                    out[#out + 1] = code < 128 and string.char(code) or "?"
+                    pos = pos + 5
+                else
+                    out[#out + 1] = ESCAPES[e] or e
+                    pos = pos + 1
+                end
+            else
+                out[#out + 1] = c
+            end
+        end
+    end
+    local function word(w, v)
+        if sub(text, pos, pos + #w - 1) ~= w then error("bad JSON at " .. pos) end
+        pos = pos + #w
+        return v
+    end
+    function value()
+        ws()
+        local c = sub(text, pos, pos)
+        if c == "{" then
+            pos = pos + 1
+            local t = {}
+            ws()
+            if sub(text, pos, pos) == "}" then pos = pos + 1; return t end
+            repeat
+                local k = str()
+                expect(":")
+                t[k] = value()
+                ws()
+                c = sub(text, pos, pos)
+                pos = pos + 1
+            until c ~= ","
+            if c ~= "}" then error("expected } at " .. (pos - 1)) end
+            return t
+        elseif c == "[" then
+            pos = pos + 1
+            local t = {}
+            ws()
+            if sub(text, pos, pos) == "]" then pos = pos + 1; return t end
+            repeat
+                t[#t + 1] = value()
+                ws()
+                c = sub(text, pos, pos)
+                pos = pos + 1
+            until c ~= ","
+            if c ~= "]" then error("expected ] at " .. (pos - 1)) end
+            return t
+        elseif c == '"' then
+            return str()
+        elseif c == "t" then
+            return word("true", true)
+        elseif c == "f" then
+            return word("false", false)
+        elseif c == "n" then
+            return word("null", nil)
+        end
+        local start = pos
+        while NUMBER[byte(text, pos)] do pos = pos + 1 end
+        local n = tonumber(sub(text, start, pos - 1))
+        if not n then error("bad JSON at " .. start) end
+        return n
+    end
+    return value()
+end
+
 local function send_log(msg)
     rome_ai_send(json_object({ { "type", "log" }, { "msg", msg } }))
 end
 
 -- Engine calls fail with a Lua error on a bad argument or a unit that is gone; none may stop the battle script.
+-- Returns exactly one value: engine methods check their argument count, and try(...) as the last argument of a
+-- call would otherwise pass every extra return value as a nil argument.
 local function try(obj, method, ...)
     if obj == nil then return nil end
     local ok, fn = pcall(function() return obj[method] end)
     if not ok or type(fn) ~= "function" then return nil end
-    local ok2, a, b, c = pcall(fn, obj, ...)
-    if ok2 then return a, b, c end
+    local ok2, result = pcall(fn, obj, ...)
+    if ok2 then return result end
     return nil
 end
 
@@ -193,6 +293,7 @@ end
 
 local function unit_json(side, army, index, unit)
     local category, cls, game_class = classify(unit)
+    local id = unit_id(side, army, unit, index)
     local value, state = rome_ai_morale(unit)
     local morale
     if value then
@@ -203,7 +304,7 @@ local function unit_json(side, army, index, unit)
     local pos = try(unit, "position")
     local range = try(unit, "missile_range")
     return json_object({
-        { "id", unit_id(side, army, unit, index) },
+        { "id", id },
         { "alliance", side },
         { "name", try(unit, "type") or "unknown" },
         { "category", category },
@@ -219,22 +320,176 @@ local function unit_json(side, army, index, unit)
         { "fatigue", 0 },
         { "range_m", range and range > 0 and range or nil },
         { "action", action(unit) },
-    })
+    }), id, category
 end
 
--- Calls fn(side, army index, unit index, unit) for every unit on the field. side: 0 player, 1 AI.
+-- Calls fn(side, army index, unit index, unit, army) for every unit on the field. side: 0 player, 1 AI.
 local function each_unit(fn)
     local alliances = try(battle, "alliances")
     for a = 1, (try(alliances, "count") or 0) do
         local side = (a == player_alliance) and 0 or 1
         local armies = try(try(alliances, "item", a), "armies")
         for r = 1, (try(armies, "count") or 0) do
-            local units = try(try(armies, "item", r), "units")
+            local army = try(armies, "item", r)
+            local units = try(army, "units")
             for u = 1, (try(units, "count") or 0) do
                 local unit = try(units, "item", u)
-                if unit then fn(side, r, u, unit) end
+                if unit then fn(side, r, u, unit, army) end
             end
         end
+    end
+end
+
+-- ----------------------------------------------------------------------------------------------------------------
+-- control of the AI army
+
+-- Each AI unit gets its own unit controller. They must exist before deployment ends: the game AI then puts its
+-- units into its own groups, and add_units refuses a unit that is in another group. Grouping alone leaves the unit
+-- with the game AI; take_control takes it. Whoever gives a unit the last order commands it.
+-- Keyed by engine address. A reinforcement is a new engine object when it arrives, and add_units accepts it then.
+local controllers = {} -- address -> unit controller
+local taken = {}       -- address -> true while we command the unit
+local units_by_id = {} -- protocol id -> { unit, army, addr, category, side }, refreshed every tick
+
+local function address(unit)
+    local _, _, addr = rome_ai_morale(unit)
+    return addr
+end
+
+local function controller(army, unit, addr)
+    if controllers[addr] then return controllers[addr] end
+    local uc = try(army, "create_unit_controller")
+    if not uc then return nil end
+    local ok, err = pcall(function() uc:add_units(unit) end)
+    if not ok then
+        send_log("cannot group unit " .. addr .. ": " .. tostring(err))
+        return nil
+    end
+    controllers[addr] = uc
+    return uc
+end
+
+local function group_ai_units()
+    local n = 0
+    each_unit(function(side, r, u, unit, army)
+        local addr = address(unit)
+        if side == 1 and addr and controller(army, unit, addr) then n = n + 1 end
+    end)
+    send_log("grouped " .. n .. " AI units")
+end
+
+local function take(addr)
+    if taken[addr] then return true end
+    local uc = controllers[addr]
+    if uc and pcall(function() uc:take_control() end) then
+        taken[addr] = true
+        return true
+    end
+    return false
+end
+
+local function release(addr)
+    local uc = controllers[addr]
+    if uc and taken[addr] then pcall(function() uc:release_control() end) end
+    taken[addr] = nil
+end
+
+local function release_all(why)
+    local n = 0
+    for addr in pairs(taken) do
+        release(addr)
+        n = n + 1
+    end
+    if n > 0 then send_log("released " .. n .. " units to the game AI: " .. why) end
+end
+
+-- ----------------------------------------------------------------------------------------------------------------
+-- orders
+
+-- metres per man across the front, as the server's DEFAULT_FILE_SPACING: turns a width in men into metres
+local FILE_SPACING = { infantry = 1.2, missile = 1.6, cavalry = 2.4, general = 2.4, siege = 6.0, other = 1.2 }
+
+local function vector(x, y)
+    local v = battle_vector:new()
+    v:set(x, 0, y)
+    return v
+end
+
+local function ai_alliance()
+    local alliances = try(battle, "alliances")
+    return try(alliances, "item", player_alliance == 1 and 2 or 1)
+end
+
+local ORDERS = {}
+
+function ORDERS.move(uc, o, e)
+    local dest = vector(o.x, o.y)
+    if o.facing or o.width then
+        local facing = o.facing or try(e.unit, "bearing") or 0
+        local width = o.width and o.width * (FILE_SPACING[e.category] or 1.2) or try(e.unit, "ordered_width") or 30
+        uc:goto_location_angle_width(dest, facing, width, o.run == true)
+    else
+        uc:goto_location(dest, o.run == true)
+    end
+end
+
+-- attack_unit against a unit the AI cannot see does nothing: the unit just stands. Such targets get a move to
+-- where the target is, and the server's next order attacks once it is seen.
+function ORDERS.attack(uc, o, e)
+    local target = units_by_id[o.target]
+    if not target then error("unknown target " .. tostring(o.target)) end
+    if target.unit:is_visible_to_alliance(ai_alliance()) then
+        -- second argument: the protocol's melee flag; Attila's own scripts always pass true there (not verified)
+        uc:attack_unit(target.unit, o.melee == true, o.run ~= false)
+    else
+        local pos = target.unit:position()
+        uc:goto_location(vector(pos:get_x(), pos:get_z()), o.run ~= false)
+    end
+end
+
+function ORDERS.halt(uc) uc:halt() end
+function ORDERS.withdraw(uc) uc:withdraw(true) end
+function ORDERS.fire_at_will(uc, o) uc:fire_at_will(o.on == true) end
+
+local skipped = {}
+local failures = {} -- "cmd: error" -> count; each failure is logged once, then counted
+
+local function order_failed(o, err)
+    local key = o.cmd .. ": " .. tostring(err)
+    failures[key] = (failures[key] or 0) + 1
+    if failures[key] == 1 then send_log("order " .. o.cmd .. " for #" .. tostring(o.unit) .. " failed: " .. tostring(err)) end
+end
+
+local function run_order(o)
+    local fn = ORDERS[o.cmd]
+    if not fn then
+        if not skipped[o.cmd] then
+            skipped[o.cmd] = true
+            send_log("order " .. tostring(o.cmd) .. " is not supported in Attila: skipped")
+        end
+        return
+    end
+    local e = units_by_id[o.unit]
+    if not e or e.side ~= 1 then return end
+    if not controller(e.army, e.unit, e.addr) or not take(e.addr) then return end
+    local ok, err = pcall(fn, controllers[e.addr], o, e)
+    if not ok then order_failed(o, err) end
+end
+
+local function run_control(m)
+    if m.unit then
+        local e = units_by_id[m.unit]
+        if e and e.side == 1 then
+            if m.take then take(e.addr) else release(e.addr) end
+        end
+    elseif m.take then
+        local n = 0
+        for _, e in pairs(units_by_id) do
+            if e.side == 1 and controller(e.army, e.unit, e.addr) and take(e.addr) then n = n + 1 end
+        end
+        send_log("took " .. n .. " AI units")
+    else
+        release_all("the server handed the army back")
     end
 end
 
@@ -243,9 +498,15 @@ end
 
 local function send_state()
     local units = {}
-    each_unit(function(side, r, u, unit)
-        local ok, line = pcall(unit_json, side, r, u, unit)
-        if ok then units[#units + 1] = line else send_log("unit " .. side .. "." .. r .. "." .. u .. ": " .. tostring(line)) end
+    units_by_id = {}
+    each_unit(function(side, r, u, unit, army)
+        local ok, line, id, category = pcall(unit_json, side, r, u, unit)
+        if ok then
+            units[#units + 1] = line
+            units_by_id[id] = { unit = unit, army = army, addr = address(unit), category = category, side = side }
+        else
+            send_log("unit " .. side .. "." .. r .. "." .. u .. ": " .. tostring(line))
+        end
     end)
     rome_ai_send(json_object({
         { "type", "state" },
@@ -255,29 +516,40 @@ local function send_state()
     }))
 end
 
--- Orders are logged, not yet carried out. The first message of each type is logged in full, then counts every 10 s.
-local received = {}
-
 local function read_server()
     while true do
         local line = rome_ai_recv()
         if not line then break end
-        local kind = string.match(line, '"type"%s*:%s*"([%w_]+)"') or "?"
-        if not received[kind] then send_log("received " .. string.sub(line, 1, 300)) end
-        received[kind] = (received[kind] or 0) + 1
+        local ok, m = pcall(json_decode, line)
+        if not ok or type(m) ~= "table" then
+            send_log("bad line from the server (" .. tostring(m) .. "): " .. string.sub(line, 1, 200))
+        elseif m.type == "orders" then
+            for _, o in ipairs(m.orders or {}) do run_order(o) end
+        elseif m.type == "control" then
+            run_control(m)
+        end
     end
-    if tick_count % 20 == 0 then
-        local parts = {}
-        for kind, n in pairs(received) do parts[#parts + 1] = kind .. " " .. n end
-        if #parts > 0 then send_log("received so far: " .. table.concat(parts, ", ")) end
-    end
+end
+
+-- battle_start goes out again after a reconnect: a restarted server knows nothing of this battle.
+local announced = false
+
+local function announce()
+    rome_ai_send(json_object({ { "type", "battle_start" }, { "ai_alliance", 1 } }))
+    announced = true
 end
 
 function rome_ai_tick()
     tick_count = tick_count + 1
     local ok, err = pcall(function()
+        if not rome_ai_connected() then
+            announced = false
+            release_all("the server is gone")
+            return
+        end
+        if not announced then announce() end
+        send_state() -- first: orders name units by the ids it assigns
         read_server()
-        send_state()
     end)
     if not ok then send_log("tick failed: " .. tostring(err)) end
 end
@@ -285,10 +557,12 @@ end
 local function on_phase(name)
     if name == "Startup" then
         player_alliance = try(battle, "local_alliance")
+        group_ai_units()
     elseif name == "Deployed" then
-        rome_ai_send(json_object({ { "type", "battle_start" }, { "ai_alliance", 1 } }))
+        announce()
         battle:register_repeating_timer("rome_ai_tick", TICK_MS)
     elseif name == "Complete" then
+        release_all("the battle is over")
         rome_ai_send(json_object({ { "type", "battle_end" } }))
     end
 end
@@ -301,6 +575,13 @@ function rome_ai_phase(event)
         if not ok2 then send_log("phase " .. tostring(name) .. " failed: " .. tostring(err)) end
     end
     call_script_phase_handlers(event)
+end
+
+do -- the decoder failed in game on lines it reads in standard Lua 5.1: report how, at once
+    local ok, m = pcall(json_decode, '{"type":"control","take":true,"n":[1,-2.5]}')
+    if not ok or type(m) ~= "table" or m.type ~= "control" or m.take ~= true or m.n[2] ~= -2.5 then
+        send_log("JSON decoder self-test failed: " .. tostring(m))
+    end
 end
 
 take_over_phase_registration()

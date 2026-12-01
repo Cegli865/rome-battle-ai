@@ -46,6 +46,7 @@ static const uint32_t BATTLE_ENV_CTOR_SITES[] = {0x2d21adu, 0x30af0cu};
 #define RVA_TOLSTRING 0x12c7380u    /* lua_tolstring(L, idx, &len) */
 #define RVA_TOUSERDATA 0x12c74b0u   /* lua_touserdata(L, idx) */
 #define RVA_PUSHNUMBER 0x12c6d00u   /* lua_pushnumber(L, float n) */
+#define RVA_PUSHBOOLEAN 0x12c6b80u  /* lua_pushboolean(L, b) */
 #define RVA_PUSHLSTRING 0x12c6ca0u  /* lua_pushlstring(L, s, len) */
 #define RVA_PUSHCCLOSURE 0x12c6ba0u /* lua_pushcclosure(L, fn, nupvalues) */
 #define RVA_SETFIELD 0x12c70d0u     /* lua_setfield(L, idx, k) */
@@ -150,6 +151,7 @@ typedef int(__cdecl *pcall_fn)(void *L, int nargs, int nresults, int errfunc);
 typedef const char *(__cdecl *tolstring_fn)(void *L, int idx, size_t *len);
 typedef void *(__cdecl *touserdata_fn)(void *L, int idx);
 typedef void(__cdecl *pushnumber_fn)(void *L, float n);
+typedef void(__cdecl *pushboolean_fn)(void *L, int b);
 typedef void(__cdecl *pushlstring_fn)(void *L, const char *s, size_t len);
 typedef void(__cdecl *pushcclosure_fn)(void *L, int(__cdecl *fn)(void *), int n);
 typedef void(__cdecl *setfield_fn)(void *L, int idx, const char *k);
@@ -203,6 +205,13 @@ static int __cdecl l_morale(void *L) {
     return 3;
 }
 
+/* rome_ai_connected(): whether the server is connected. The script hands the army back to the game AI when it is
+ * not: silence alone means nothing, because the server sends orders only when they change. */
+static int __cdecl l_connected(void *L) {
+    ((pushboolean_fn)at(RVA_PUSHBOOLEAN))(L, g_connected);
+    return 1;
+}
+
 static void set_global_fn(void *L, const char *name, int(__cdecl *fn)(void *)) {
     ((pushcclosure_fn)at(RVA_PUSHCCLOSURE))(L, fn, 0);
     ((setfield_fn)at(RVA_SETFIELD))(L, LUA_GLOBALSINDEX, name);
@@ -217,6 +226,7 @@ static void run_battle_script(void *L) {
     set_global_fn(L, "rome_ai_send", l_send);
     set_global_fn(L, "rome_ai_recv", l_recv);
     set_global_fn(L, "rome_ai_morale", l_morale);
+    set_global_fn(L, "rome_ai_connected", l_connected);
     char chunk[MAX_PATH + 256];
     int n = snprintf(chunk, sizeof chunk,
                      "local ok, err = pcall(dofile, [==[%s\\attila_battle.lua]==])\n"
