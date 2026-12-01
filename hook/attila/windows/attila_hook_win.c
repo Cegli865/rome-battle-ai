@@ -58,8 +58,14 @@ static const uint32_t BATTLE_ENV_CTOR_SITES[] = {0x2d21adu, 0x30af0cu};
                                        * rally), shattered (runs off the map, never recovers) */
 #define OFF_UNIT_MORALE 0x1f34u       /* s32 current morale value: about 45 for a fresh unit, 70 at best, below 0
                                        * when it routs. +0x1f30 follows it a few seconds later, as the unit card. */
+#define OFF_ARMY_GENERAL_UNIT 0x244u /* engine unit of the army's general (its commander's own unit) */
 #define OFF_ALLIANCE_DEFENDS 0x65u /* u8: 1 on the defending alliance, 0 on the attacking one; +0x69 is 1 on the
                                     * player's alliance */
+
+/* The battle object: *( *(global) + 0x324 ), the object the Lua battle methods use. */
+#define RVA_BATTLE_GLOBAL 0x1f49e0cu
+#define OFF_BATTLE_OBJECT 0x324u
+#define OFF_BATTLE_TYPE 0x6417cu /* u32: 0 land, 6 siege of a walled settlement, 9 minor settlement, 11 naval */
 
 /* A read can catch the morale value in the middle of an update (numbers like 136315160): such reads are dropped. */
 #define MORALE_MIN (-100)
@@ -164,6 +170,15 @@ typedef void(__cdecl *setfield_fn)(void *L, int idx, const char *k);
 /* ------------------------------------------------------------------ */
 /* functions for attila_battle.lua                                     */
 
+/* The engine object behind the Lua userdata at stack index 1, or NULL. */
+static const uint8_t *engine_object(void *L) {
+    const uint8_t *ud = ((touserdata_fn)at(RVA_TOUSERDATA))(L, 1);
+    if (!readable(ud, 4)) return NULL;
+    const uint8_t *wrapper = *(const uint8_t *const *)ud;
+    if (!readable(wrapper + 4, 4)) return NULL;
+    return *(const uint8_t *const *)(wrapper + 4);
+}
+
 /* rome_ai_send(line): one protocol line, without its newline. */
 static int __cdecl l_send(void *L) {
     size_t n = 0;
@@ -190,12 +205,8 @@ static int __cdecl l_recv(void *L) {
  * when the unit cannot be read. The address identifies a unit for the whole battle: the index in its army's list
  * does not, and a reinforcement gets a new address when it arrives. */
 static int __cdecl l_morale(void *L) {
-    const uint8_t *ud = ((touserdata_fn)at(RVA_TOUSERDATA))(L, 1);
-    if (!readable(ud, 4)) return 0;
-    const uint8_t *wrapper = *(const uint8_t *const *)ud;
-    if (!readable(wrapper + 4, 4)) return 0;
-    const uint8_t *unit = *(const uint8_t *const *)(wrapper + 4);
-    if (!readable(unit + OFF_UNIT_MORALE_STATE, OFF_UNIT_MORALE + 4 - OFF_UNIT_MORALE_STATE)) return 0;
+    const uint8_t *unit = engine_object(L);
+    if (!unit || !readable(unit + OFF_UNIT_MORALE_STATE, OFF_UNIT_MORALE + 4 - OFF_UNIT_MORALE_STATE)) return 0;
     uint32_t state = *(const uint32_t *)(unit + OFF_UNIT_MORALE_STATE);
     int32_t value = *(const int32_t *)(unit + OFF_UNIT_MORALE);
     if (state < 1 || state > 7 || value < MORALE_MIN || value > MORALE_MAX) return 0;
@@ -210,15 +221,34 @@ static int __cdecl l_morale(void *L) {
 /* rome_ai_defends(alliance): whether the alliance defends in this battle, or nothing when it cannot be read. The
  * battle Lua has no getter for it. Engine alliances are reached like units: userdata -> wrapper, wrapper +4. */
 static int __cdecl l_defends(void *L) {
-    const uint8_t *ud = ((touserdata_fn)at(RVA_TOUSERDATA))(L, 1);
-    if (!readable(ud, 4)) return 0;
-    const uint8_t *wrapper = *(const uint8_t *const *)ud;
-    if (!readable(wrapper + 4, 4)) return 0;
-    const uint8_t *alliance = *(const uint8_t *const *)(wrapper + 4);
-    if (!readable(alliance + OFF_ALLIANCE_DEFENDS, 1)) return 0;
+    const uint8_t *alliance = engine_object(L);
+    if (!alliance || !readable(alliance + OFF_ALLIANCE_DEFENDS, 1)) return 0;
     uint8_t v = alliance[OFF_ALLIANCE_DEFENDS];
     if (v > 1) return 0;
     ((pushboolean_fn)at(RVA_PUSHBOOLEAN))(L, v);
+    return 1;
+}
+
+/* rome_ai_general(army): the engine address of the army's general's unit, as rome_ai_morale gives it, or nothing. */
+static int __cdecl l_general(void *L) {
+    const uint8_t *army = engine_object(L);
+    if (!army || !readable(army + OFF_ARMY_GENERAL_UNIT, 4)) return 0;
+    uintptr_t unit = *(const uint32_t *)(army + OFF_ARMY_GENERAL_UNIT);
+    if (!unit) return 0;
+    char addr[16];
+    int n = snprintf(addr, sizeof addr, "%08lx", (unsigned long)unit);
+    lua_pushlstring(L, addr, (size_t)n);
+    return 1;
+}
+
+/* rome_ai_battle_type(): the battle's type value (see OFF_BATTLE_TYPE), or nothing. */
+static int __cdecl l_battle_type(void *L) {
+    const uint8_t *g = at(RVA_BATTLE_GLOBAL);
+    const uint8_t *holder = readable(g, 4) ? *(const uint8_t *const *)g : NULL;
+    if (!holder || !readable(holder + OFF_BATTLE_OBJECT, 4)) return 0;
+    const uint8_t *battle = *(const uint8_t *const *)(holder + OFF_BATTLE_OBJECT);
+    if (!battle || !readable(battle + OFF_BATTLE_TYPE, 4)) return 0;
+    lua_pushnumber(L, (float)*(const uint32_t *)(battle + OFF_BATTLE_TYPE));
     return 1;
 }
 
@@ -245,6 +275,8 @@ static void run_battle_script(void *L) {
     set_global_fn(L, "rome_ai_morale", l_morale);
     set_global_fn(L, "rome_ai_connected", l_connected);
     set_global_fn(L, "rome_ai_defends", l_defends);
+    set_global_fn(L, "rome_ai_general", l_general);
+    set_global_fn(L, "rome_ai_battle_type", l_battle_type);
     char chunk[MAX_PATH + 256];
     int n = snprintf(chunk, sizeof chunk,
                      "local ok, err = pcall(dofile, [==[%s\\attila_battle.lua]==])\n"

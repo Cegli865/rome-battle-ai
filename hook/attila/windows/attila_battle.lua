@@ -8,6 +8,8 @@
 --   rome_ai_recv()        the next line from the server, or nil
 --   rome_ai_morale(unit)  morale value, morale state (1..7) and the engine unit's address (a hex string), or nil
 --   rome_ai_defends(alliance)  whether the alliance defends in this battle, or nil
+--   rome_ai_general(army)  the engine address of the army's general's unit, or nil
+--   rome_ai_battle_type()  0 land, 6 siege, 9 minor settlement, 11 naval, or nil
 --   rome_ai_connected()   whether the server is connected
 --
 -- Things about this Lua that are easy to get wrong:
@@ -292,10 +294,11 @@ local function action(unit)
     return "idle"
 end
 
-local function unit_json(side, army, index, unit)
+local function unit_json(side, army, index, unit, general_addr)
     local category, cls, game_class = classify(unit)
     local id = unit_id(side, army, unit, index)
-    local value, state = rome_ai_morale(unit)
+    local value, state, addr = rome_ai_morale(unit)
+    if general_addr and addr == general_addr then category = "general" end
     local morale
     if value then
         morale = math.max(0, math.min(1, value / MORALE_FULL))
@@ -616,9 +619,14 @@ end
 
 local function send_state()
     local units = {}
+    local generals = {} -- "side.army" -> the general's unit address while the general lives
     units_by_id = {}
     each_unit(function(side, r, u, unit, army)
-        local ok, line, id, category = pcall(unit_json, side, r, u, unit)
+        local key = side .. "." .. r
+        if generals[key] == nil then
+            generals[key] = try(army, "is_commander_alive") and rome_ai_general(army) or false
+        end
+        local ok, line, id, category = pcall(unit_json, side, r, u, unit, generals[key] or nil)
         if ok then
             units[#units + 1] = line
             units_by_id[id] = { unit = unit, army = army, addr = address(unit), category = category, side = side }
@@ -675,9 +683,21 @@ function rome_ai_tick()
     if not ok then send_log("tick failed: " .. tostring(err)) end
 end
 
+-- Only land battles are commanded. Sieges, settlement and naval battles stay with the game AI, which knows how to
+-- use walls, siege equipment and ships.
+local LAND_BATTLE = 0
+local active = true
+
 local function on_phase(name)
+    if not active then return end
     if name == "Startup" then
         player_alliance = try(battle, "local_alliance")
+        local battle_type = rome_ai_battle_type()
+        if battle_type ~= nil and battle_type ~= LAND_BATTLE then
+            active = false
+            send_log("battle type " .. battle_type .. " is not a land battle: left to the game AI")
+            return
+        end
         group_ai_units()
     elseif name == "Deployed" then
         if has_script_objects() then
