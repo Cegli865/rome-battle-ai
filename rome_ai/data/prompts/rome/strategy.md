@@ -1,4 +1,4 @@
-Strategy for the AI general: Rome: Total War Remastered parts, inserted at the {{name}} markers of prompts/shared/strategy.md.
+Strategy for the AI general: Rome: Total War Remastered parts, inserted at the {{name}} markers of rome_ai/data/prompts/shared/strategy.md.
 
 ## general_position
 - Do not risk your general: keep him close behind your fighting units - about 40-80 m behind the line, near enough for his RALLY to reach them, and in a town follow the army in through the same way - but never in the melee himself. Commit him to fight only against routing enemies, or as a last resort when the battle is otherwise lost.

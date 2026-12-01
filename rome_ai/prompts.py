@@ -1,4 +1,4 @@
-"""The text the model reads, from prompts/: the shared files joined with the battle's game files.
+"""The text the model reads, from data/prompts/: the shared files joined with the battle's game files.
 
 In a shared file, {game} is the game's name and {{name}} is the section "## name" of the same file in the game's
 folder; a game file is a preamble for people, then only such sections. A marker whose section the game lacks
@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-PROMPTS = Path(__file__).resolve().parents[1] / "prompts"
+PROMPTS = Path(__file__).resolve().parent / "data" / "prompts"
 GAMES = {"rome-remastered": ("rome", "Rome: Total War"), "attila": ("attila", "Total War: Attila")}
 MARKER = re.compile(r"\{\{([a-z_]+)\}\}")
 LINE_MARKER = re.compile(r"^\{\{([a-z_]+)\}\}\n", re.MULTILINE)

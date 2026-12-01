@@ -30,7 +30,7 @@ log = logging.getLogger(__name__)
 
 
 class General(Protocol):
-    # loaded from prompts/ for the battle's game before each battle
+    # loaded from data/prompts/ for the battle's game before each battle
     system: str  # instructions: the plan format, tasks and reflexes
     rules: str  # game rules
     strategy: str  # tactical advice

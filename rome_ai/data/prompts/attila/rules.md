@@ -1,4 +1,4 @@
-Game rules for the AI general: Total War: Attila parts, inserted at the {{name}} markers of prompts/shared/rules.md.
+Game rules for the AI general: Total War: Attila parts, inserted at the {{name}} markers of rome_ai/data/prompts/shared/rules.md.
 
 ## general
 - The general (the unit marked GENERAL) matters more than any other unit: his death breaks the morale of the whole army.

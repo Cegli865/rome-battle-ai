@@ -1,4 +1,4 @@
-Rome: Total War Remastered parts of the system prompt, inserted at the {{name}} markers of prompts/shared/system.md.
+Rome: Total War Remastered parts of the system prompt, inserted at the {{name}} markers of rome_ai/data/prompts/shared/system.md.
 
 ## town_path
 ; in a town give path =   node ids of the TOWN GRAPH instead (target_point may then be left out: the last node)
