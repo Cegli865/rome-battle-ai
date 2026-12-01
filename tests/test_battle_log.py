@@ -83,3 +83,10 @@ class SessionLog(unittest.TestCase):
         reflexes = [e for e in events if e["event"] == "reflex"]
         self.assertEqual([(e["group"], e["reflex"], e["t"]) for e in reflexes], [("line", "#1", 11.0)])
         self.assertEqual([e["t"] for e in events if e["event"] == "orders"][:1], [10.0])
+
+    def test_stop_closes_the_log(self):
+        session = BattleSession(RuleGeneral(), 8.0, Writer())
+        log = session.battle_log = io.StringIO()
+        session.stop()
+        self.assertTrue(log.closed)
+        self.assertIsNone(session.battle_log)

@@ -101,8 +101,6 @@ class BattleSession:
         self.pred_snaps.clear()
         self.last_pred_snap = -1e9
         LOG_DIR.mkdir(exist_ok=True)
-        if self.battle_log:
-            self.battle_log.close()
         path = LOG_DIR / time.strftime("battle-%Y%m%d-%H%M%S.jsonl")
         self.battle_log = open(path, "a", encoding="utf-8")
         self._log_event("battle_start", game=self.game, start=msg.model_dump(), rules=self.general.rules, strategy=self.general.strategy,
@@ -465,6 +463,9 @@ class BattleSession:
         if self.planner is not None:
             self.planner.cancel()
             self.planner = None
+        if self.battle_log:
+            self.battle_log.close()
+            self.battle_log = None
 
     def _close_general(self) -> None:
         """End the model process kept for the battle (claude-code backend)."""
