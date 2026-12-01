@@ -561,6 +561,8 @@ def make_handler(general: General, plan_interval: float):
                     log.info("battle over, winner alliance %s", msg.winner_alliance)
                     session.stop()
                     session._close_general()
+        except ConnectionError as e:  # the game quit or crashed mid-battle: Windows resets the socket
+            log.info("connection lost: %s", e)
         finally:
             session.stop()
             session._close_general()
@@ -599,7 +601,10 @@ def main() -> None:
     if a.rules:
         RULES_FILE = a.rules
     general = make_general(a.backend, a.model, a.base_url, a.effort, a.claude_bin, a.fresh_process)
-    asyncio.run(serve(a.host, a.port, general, a.plan_interval))
+    try:
+        asyncio.run(serve(a.host, a.port, general, a.plan_interval))
+    except KeyboardInterrupt:  # Ctrl+C is the normal way to stop the server
+        log.info("server stopped")
 
 
 if __name__ == "__main__":
