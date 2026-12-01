@@ -15,6 +15,7 @@ import asyncio
 import json
 import logging
 import os
+import tempfile
 from typing import Protocol
 
 from .describe import describe
@@ -451,6 +452,13 @@ class ClaudeCodeGeneral:
                 "--no-session-persistence", "--strict-mcp-config", "--setting-sources", ""]
         return args, env
 
+    def _system_prompt_file(self, system: str) -> str:
+        """Windows limits a command line to 32767 characters, and the system prompt alone can pass that."""
+        path = os.path.join(tempfile.gettempdir(), f"rome_ai_system_{os.getpid()}.txt")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(system)
+        return path
+
     async def close(self) -> None:
         """End the battle's claude process (a new battle starts a new one)."""
         proc, self.proc, self.proc_system, self.pending, self.proc_plans = self.proc, None, None, 0, 0
@@ -476,7 +484,7 @@ class ClaudeCodeGeneral:
             args, env = self._args()
             self.proc = await asyncio.create_subprocess_exec(
                 self.bin, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-                "--system-prompt", system, *args,
+                "--system-prompt-file", self._system_prompt_file(system), *args,
                 stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
                 cwd=os.path.expanduser("~"), env=env, limit=64 * 1024 * 1024,
             )
@@ -542,17 +550,18 @@ class ClaudeCodeGeneral:
         """The old way: a new `claude -p` for every plan."""
         args, env = self._args()
         proc = await asyncio.create_subprocess_exec(
-            self.bin, "-p", _user_message(start, state, previous),
+            self.bin, "-p",
             "--output-format", "json",
-            "--system-prompt", system_prompt(self.rules, start.briefing, self.strategy),
+            "--system-prompt-file", self._system_prompt_file(system_prompt(self.rules, start.briefing, self.strategy)),
             *args,
+            stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             cwd=os.path.expanduser("~"),
             env=env,
         )
         try:
-            out, err = await asyncio.wait_for(proc.communicate(), timeout=120)
+            out, err = await asyncio.wait_for(proc.communicate(_user_message(start, state, previous).encode()), timeout=120)
         except asyncio.TimeoutError:
             proc.kill()
             raise RuntimeError("claude -p timed out")
