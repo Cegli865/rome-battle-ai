@@ -268,7 +268,7 @@ class BattleSession:
         msg.off_field = [u for u in msg.units if not u.on_field and u.soldiers > 0]
         msg.left_field = {u.id for u in msg.off_field if u.id in self.seen_on_field}
         msg.units = [u for u in msg.units if u.on_field or u.soldiers <= 0]
-        from .units_db import GAME_RANGES
+        from .units_attila import GAME_RANGES
 
         for u in msg.units:
             if u.range_m:
@@ -482,8 +482,11 @@ def make_handler(general: General, plan_interval: float):
                 if isinstance(msg, Hello):
                     log.info("hello: %s v%d%s", msg.game, msg.version, f", game at {msg.exe}" if msg.exe else "")
                     session.game = msg.game
+                    from .units_db import set_game
+
+                    set_game(msg.game)
                     if msg.exe:
-                        from .units_db import use_game_exe
+                        from .units_rome import use_game_exe
 
                         use_game_exe(msg.exe)
                 elif isinstance(msg, BattleStart):
