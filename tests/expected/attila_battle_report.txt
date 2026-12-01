@@ -1,7 +1,5 @@
-Map 4000x4000m, x=east, y=north. You are defending. Unit lines: #id name kind (x,y) men/max mMORALE% [LOST n = men lost in the last 15 s, UNDER FIRE = losses without an enemy within 40 m] [formation] [action>#target]; foe = nearest enemy, distance and direction; TARGETED BY = enemy units whose current order is to attack this unit (distance, what they are doing). SURROUNDED = enemies on all sides close by, there is no free side to get away through. range = the reach of the unit's missile weapon and how many enemies are within it (OUT OF RANGE = none). ORDERED TO = where the unit has been ordered to go (for enemy units: the enemy player's own order - where he is sending it, at a walk or a RUN), distance and direction from the unit. kind: inf/cav/msl(missile)/art(artillery)/GENERAL, spear/hvy/lgt/skrm. facing D° = where the unit's front faces; moving / running / going D° Nm/s = the direction it is actually moving in and its speed (it can differ from facing, e.g. a unit backing away). Degrees: 0 = north, 90 = east, 180 = south, 270 = west, clockwise - the same as facing_deg in your plan.
 Battle time 42s. YOU ARE THE DEFENDER - but battles are almost never decided by the time limit: win the fight, and answer every move the enemy makes.
 Your army centre (0,320); enemy centre (80,-90), 418m to the S.
-Terrain: open grassland
 
 YOUR UNITS (3 fighting):
   #20101 att_test_bodyguard GENERAL/hvy (0,340) 80/80 m90 steady facing 180°; foe #10101 442m S
@@ -16,10 +14,8 @@ Give the updated plan.
 
 === with a plan in force ===
 
-Map 4000x4000m, x=east, y=north. You are defending. Unit lines: #id name kind (x,y) men/max mMORALE% [LOST n = men lost in the last 15 s, UNDER FIRE = losses without an enemy within 40 m] [formation] [action>#target]; foe = nearest enemy, distance and direction; TARGETED BY = enemy units whose current order is to attack this unit (distance, what they are doing). SURROUNDED = enemies on all sides close by, there is no free side to get away through. range = the reach of the unit's missile weapon and how many enemies are within it (OUT OF RANGE = none). ORDERED TO = where the unit has been ordered to go (for enemy units: the enemy player's own order - where he is sending it, at a walk or a RUN), distance and direction from the unit. kind: inf/cav/msl(missile)/art(artillery)/GENERAL, spear/hvy/lgt/skrm. facing D° = where the unit's front faces; moving / running / going D° Nm/s = the direction it is actually moving in and its speed (it can differ from facing, e.g. a unit backing away). Degrees: 0 = north, 90 = east, 180 = south, 270 = west, clockwise - the same as facing_deg in your plan.
 Battle time 42s. YOU ARE THE DEFENDER - but battles are almost never decided by the time limit: win the fight, and answer every move the enemy makes.
 Your army centre (0,320); enemy centre (80,-90), 418m to the S.
-Terrain: open grassland
 
 YOUR UNITS (3 fighting):
   #20101 att_test_bodyguard GENERAL/hvy (0,340) 80/80 m90 steady facing 180°; foe #10101 442m S

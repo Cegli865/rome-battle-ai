@@ -12,7 +12,7 @@ participant "LLM" as L
 
 == Battle start ==
 H -> C : battle_start, terrain, town streets / walls,\nbridges and fords
-C -> L : briefing: map, river, unit types,\nrules.md, strategy.md
+C -> L : briefing: map, river, unit types,\nrules, strategy (prompts/)
 == Every 0.5 s (no model call) ==
 G -> H : game tick
 H -> E : state (units, morale, targets, orders...)

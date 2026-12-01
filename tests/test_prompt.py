@@ -8,11 +8,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import tempfile
+import unittest
+from pathlib import Path
 
+from rome_ai import prompts
 from rome_ai.general import RuleGeneral, _user_message, system_prompt
 from rome_ai.plan import Plan
 from rome_ai.protocol import BattleStart, MapInfo, State, Unit
-from rome_ai.server import RULES_FILE, STRATEGY_FILE
 
 from .support import GameData, check_expected
 
@@ -54,15 +57,14 @@ class Prompt(GameData):
     units = staticmethod(rome_units)
 
     def battle(self) -> tuple[BattleStart, State]:
-        start = BattleStart(ai_alliance=1, player_is_attacker=True, map=MapInfo(notes="open grassland"))
+        start = BattleStart(ai_alliance=1, player_is_attacker=True, map=MapInfo(notes="open grassland"), game=self.game)
         return start, State(t=42.0, stage=5, units=self.units())
 
     def test_system_prompt(self):
-        rules = RULES_FILE.read_text(encoding="utf-8")
-        strategy = STRATEGY_FILE.read_text(encoding="utf-8")
+        system, rules, strategy = (prompts.load(kind, self.game) for kind in ("system", "rules", "strategy"))
         start, state = self.battle()
         _user_message(start, state, None)  # builds the briefing the system prompt carries, if any
-        check_expected(self, f"{self.game}_system_prompt.txt", system_prompt(rules, start.briefing, strategy))
+        check_expected(self, f"{self.game}_system_prompt.txt", system_prompt(system, rules, start.briefing, strategy))
 
     def test_battle_report(self):
         start, state = self.battle()
@@ -80,3 +82,21 @@ class Prompt(GameData):
 class AttilaPrompt(Prompt):
     game = "attila"
     units = staticmethod(attila_units)
+
+
+class PromptFiles(unittest.TestCase):
+    def files(self, shared: str, rome: str) -> Path:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for folder, text in (("shared", shared), ("rome", rome)):
+            (root / folder).mkdir()
+            (root / folder / "rules.md").write_text(text, encoding="utf-8")
+        return root
+
+    def test_markers(self):
+        root = self.files("A {game}.\n\n{{one}}\n\n{{missing}}\n\nB", "people only\n## one\n- first\n- second\n")
+        self.assertEqual(prompts.load("rules", "rome-remastered", root), "A Rome: Total War.\n\n- first\n- second\n\nB")
+
+    def test_section_without_marker(self):
+        root = self.files("A", "## spelt_wrong\n- line\n")
+        with self.assertRaises(ValueError):
+            prompts.load("rules", "rome-remastered", root)

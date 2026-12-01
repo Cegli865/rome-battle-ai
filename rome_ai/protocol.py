@@ -97,6 +97,7 @@ class BattleStart(BaseModel):
     battle_type: int = 2  # game conflict type: 0 successful ambush, 1 failed ambush, 2 normal, 3 siege, 4 sally
     can_withdraw: bool | None = None  # may the AI's units leave this battle with the withdraw order (None = unknown)
     map: MapInfo = MapInfo()  # Rome only, as are battle_type and can_withdraw: Attila sends their defaults
+    game: str = Field(default="rome-remastered", exclude=True)  # filled in by the server from the hello
     # Filled in by the server when the hook's terrain message arrives (not part of the wire message).
     terrain: TerrainMsg | None = Field(default=None, exclude=True)
     masks: TerrainMasks | None = Field(default=None, exclude=True)

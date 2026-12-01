@@ -20,6 +20,7 @@ import math
 import time
 from pathlib import Path
 
+from . import prompts
 from .executor import ARRIVED_M, Executor
 from .general import General, make_general
 from .plan import Plan
@@ -31,8 +32,7 @@ log = logging.getLogger("rome_ai")
 MAX_LINE = 16 * 1024 * 1024  # terrain messages from the hook are ~0.5-1 MB on one line
 
 
-RULES_FILE = Path(__file__).resolve().parents[1] / "rules.md"  # facts about the game, hard rules
-STRATEGY_FILE = Path(__file__).resolve().parents[1] / "strategy.md"  # tactical advice
+PROMPTS = prompts.PROMPTS  # the folder of the system prompt, game rules and tactical advice
 LOG_DIR = Path(__file__).resolve().parents[1] / "logs"
 LOSS_WINDOW = 15.0  # seconds of history for "recent losses"
 STUCK_AFTER = 12.0  # s with a move order and < STUCK_PROGRESS_M progress -> reported to the general as STUCK
@@ -88,11 +88,9 @@ class BattleSession:
         self.seen_on_field = set()
         self.sides_checked = False  # every battle: the hook's attacker flag is unreliable in sieges
         self.positions.clear()
-        for attr, path in (("rules", RULES_FILE), ("strategy", STRATEGY_FILE)):
-            try:  # re-read every battle so edits apply without a restart
-                setattr(self.general, attr, path.read_text(encoding="utf-8"))
-            except OSError:
-                setattr(self.general, attr, "")
+        msg.game = self.game
+        for kind in ("system", "rules", "strategy"):  # re-read every battle so edits apply without a restart
+            setattr(self.general, kind, prompts.load(kind, self.game, PROMPTS))
         from .general import rule_lines
 
         n_rules = len(rule_lines(self.general.rules).splitlines())
@@ -110,11 +108,11 @@ class BattleSession:
         log.info("battle log: %s", path)
         self.planner = asyncio.create_task(self._plan_loop())
         log.info(
-            "battle started (%s, %s, %s), AI controls alliance %d, %d rules from %s, %d strategy points from %s",
+            "battle started (%s, %s, %s), AI controls alliance %d, %d rules and %d strategy points from %s",
             self.game,
             "settlement" if msg.map.settlement else f"type {msg.battle_type}",
             "AI attacks" if not msg.player_is_attacker else "AI defends",
-            msg.ai_alliance, n_rules, RULES_FILE.name, n_strategy, STRATEGY_FILE.name,
+            msg.ai_alliance, n_rules, n_strategy, PROMPTS,
         )
 
     def _log_event(self, kind: str, **data) -> None:
@@ -586,7 +584,7 @@ async def serve(host: str, port: int, general: General, plan_interval: float) ->
 
 
 def main() -> None:
-    global RULES_FILE
+    global PROMPTS
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--backend", choices=["claude", "claude-code", "openai", "deepseek", "rule"], default="rule")
     p.add_argument("--model")
@@ -595,7 +593,7 @@ def main() -> None:
     p.add_argument("--claude-bin", help="path to the claude CLI (claude-code backend)")
     p.add_argument("--fresh-process", action="store_true",
                    help="claude-code: start a new claude process for every plan instead of one per battle")
-    p.add_argument("--rules", type=Path, help=f"game rules file (default {RULES_FILE}; strategy.md next to it is always used)")
+    p.add_argument("--prompts", type=Path, help=f"folder of the prompt files, laid out as the default {PROMPTS}")
     p.add_argument("--plan-interval", type=float, default=8.0, help=f"seconds between plans (while any unit is within {CONTACT_M:.0f} m of the enemy: {CONTACT_INTERVAL:.0f} s)")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=7777)
@@ -604,8 +602,8 @@ def main() -> None:
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     for noisy in ("httpx", "httpcore", "anthropic", "openai"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
-    if a.rules:
-        RULES_FILE = a.rules
+    if a.prompts:
+        PROMPTS = a.prompts
     general = make_general(a.backend, a.model, a.base_url, a.effort, a.claude_bin, a.fresh_process)
     try:
         asyncio.run(serve(a.host, a.port, general, a.plan_interval))
