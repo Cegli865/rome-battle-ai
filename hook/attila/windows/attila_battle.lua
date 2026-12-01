@@ -7,6 +7,8 @@
 --   rome_ai_send(line)    queue one protocol line (JSON, no newline) for the server
 --   rome_ai_recv()        the next line from the server, or nil
 --   rome_ai_morale(unit)  morale value, morale state (1..7) and the engine unit's address (a hex string), or nil
+--   rome_ai_defends(alliance)  whether the alliance defends in this battle, or nil
+--   rome_ai_connected()   whether the server is connected
 --
 -- Things about this Lua that are easy to get wrong:
 -- - Numbers are 32-bit floats (Attila builds Lua with lua_Number = float): integers are exact only up to 2^24.
@@ -17,7 +19,7 @@
 -- - The engine keeps only one phase handler.
 
 local TICK_MS = 500
-local MORALE_FULL = 70 -- engine morale value sent as 1.0: a fresh unit is about 45, the best seen about 70
+local MORALE_FULL = 70 -- engine morale value sent as 1.0: a fresh unit is about 45, about 70 at best
 
 -- ----------------------------------------------------------------------------------------------------------------
 -- protocol helpers
@@ -54,8 +56,7 @@ end
 local function raw(json) return { raw = json } end
 
 -- Decodes the server's JSON lines: objects, arrays, strings, numbers, true, false, null (as nil).
--- It scans bytes and uses no Lua patterns: the decoder's first version, built on string.find, failed on every line
--- in the game although it worked in standard Lua 5.1.
+-- It scans bytes and uses no Lua patterns: string.find with a pattern does not work in Attila's Lua.
 local function json_decode(text)
     local pos = 1
     local byte, sub = string.byte, string.sub
@@ -439,7 +440,7 @@ function ORDERS.attack(uc, o, e)
     local target = units_by_id[o.target]
     if not target then error("unknown target " .. tostring(o.target)) end
     if target.unit:is_visible_to_alliance(ai_alliance()) then
-        -- second argument: the protocol's melee flag; Attila's own scripts always pass true there (not verified)
+        -- second argument: false makes a missile unit shoot; true is what Attila's own scripts pass
         uc:attack_unit(target.unit, o.melee == true, o.run ~= false)
     else
         local pos = target.unit:position()
@@ -535,7 +536,10 @@ end
 local announced = false
 
 local function announce()
-    rome_ai_send(json_object({ { "type", "battle_start" }, { "ai_alliance", 1 } }))
+    local defends = rome_ai_defends(try(try(battle, "alliances"), "item", player_alliance))
+    local player_is_attacker = nil
+    if defends ~= nil then player_is_attacker = not defends end
+    rome_ai_send(json_object({ { "type", "battle_start" }, { "ai_alliance", 1 }, { "player_is_attacker", player_is_attacker } }))
     announced = true
 end
 
@@ -577,7 +581,7 @@ function rome_ai_phase(event)
     call_script_phase_handlers(event)
 end
 
-do -- the decoder failed in game on lines it reads in standard Lua 5.1: report how, at once
+do -- a decoder that does not work in this Lua is reported at load, before any order is lost
     local ok, m = pcall(json_decode, '{"type":"control","take":true,"n":[1,-2.5]}')
     if not ok or type(m) ~= "table" or m.type ~= "control" or m.take ~= true or m.n[2] ~= -2.5 then
         send_log("JSON decoder self-test failed: " .. tostring(m))

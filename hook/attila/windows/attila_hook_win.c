@@ -31,7 +31,7 @@
 #define RVA_BATTLE_ENV_CTOR 0x1b6fa0u /* thiscall battle_env(self, battle, state, script path, 1) */
 #define RVA_HAS_SCRIPT 0x0ef750u      /* thiscall uintptr_t first_field(obj): returns *obj; used on the script path */
 
-/* The two places that create a battle's script environment, as decompiled:
+/* The two places that create a battle's script environment:
  *     if (!battle[+0x64340] && first_field(battle + 0x64128))
  *         env = new battle_env(battle, get_state(battle[+0x64408]), battle + 0x64128, 1);
  * battle + 0x64128 holds the battle's script path, empty for custom and campaign battles. Each site below is a call
@@ -39,8 +39,7 @@
 static const uint32_t HAS_SCRIPT_SITES[] = {0x2d217fu, 0x30aed8u};
 static const uint32_t BATTLE_ENV_CTOR_SITES[] = {0x2d21adu, 0x30af0cu};
 
-/* Lua 5.1 API (all cdecl), each identified from a caller whose source is known (luaB_pcall, luaopen_base, ...).
- * Attila builds Lua with lua_Number = float: numbers are exact only up to 2^24, so addresses go to Lua as strings. */
+/* Lua 5.1 API (all cdecl). Attila builds Lua with lua_Number = float: numbers are exact only up to 2^24, so addresses go to Lua as strings. */
 #define RVA_LOADBUFFER 0x12c7e20u   /* luaL_loadbuffer(L, buf, len, name) */
 #define RVA_PCALL 0x12c6b00u        /* lua_pcall(L, nargs, nresults, errfunc) */
 #define RVA_TOLSTRING 0x12c7380u    /* lua_tolstring(L, idx, &len) */
@@ -52,14 +51,17 @@ static const uint32_t BATTLE_ENV_CTOR_SITES[] = {0x2d21adu, 0x30af0cu};
 #define RVA_SETFIELD 0x12c70d0u     /* lua_setfield(L, idx, k) */
 #define LUA_GLOBALSINDEX (-10002)
 
-/* Morale, found by dumping engine units over a battle with routs and comparing the dumps with each unit's state.
- * A Lua unit is a userdata whose first dword points to a method wrapper; the wrapper's +4 points to the engine unit.
- * The Lua methods is_routing (RVA 0x1ad220) and is_shattered (0x1ad270) read the state field. */
+/* Engine objects behind Lua userdata (units, armies, alliances): the userdata's first dword points to a method
+ * wrapper, and the wrapper's +4 points to the engine object. The Lua methods is_routing (RVA 0x1ad220) and
+ * is_shattered (0x1ad270) read the morale state field. */
 #define OFF_UNIT_MORALE_STATE 0x1f28u /* u32 1..7: impetuous, eager, confident, steady, shaken, broken (routing, can
                                        * rally), shattered (runs off the map, never recovers) */
 #define OFF_UNIT_MORALE 0x1f34u       /* s32 current morale value: about 45 for a fresh unit, 70 at best, below 0
                                        * when it routs. +0x1f30 follows it a few seconds later, as the unit card. */
-/* About 1 read in 200 caught a value in the middle of an update (numbers like 136315160): such reads are dropped. */
+#define OFF_ALLIANCE_DEFENDS 0x65u /* u8: 1 on the defending alliance, 0 on the attacking one; +0x69 is 1 on the
+                                    * player's alliance */
+
+/* A read can catch the morale value in the middle of an update (numbers like 136315160): such reads are dropped. */
 #define MORALE_MIN (-100)
 #define MORALE_MAX 200
 
@@ -205,6 +207,21 @@ static int __cdecl l_morale(void *L) {
     return 3;
 }
 
+/* rome_ai_defends(alliance): whether the alliance defends in this battle, or nothing when it cannot be read. The
+ * battle Lua has no getter for it. Engine alliances are reached like units: userdata -> wrapper, wrapper +4. */
+static int __cdecl l_defends(void *L) {
+    const uint8_t *ud = ((touserdata_fn)at(RVA_TOUSERDATA))(L, 1);
+    if (!readable(ud, 4)) return 0;
+    const uint8_t *wrapper = *(const uint8_t *const *)ud;
+    if (!readable(wrapper + 4, 4)) return 0;
+    const uint8_t *alliance = *(const uint8_t *const *)(wrapper + 4);
+    if (!readable(alliance + OFF_ALLIANCE_DEFENDS, 1)) return 0;
+    uint8_t v = alliance[OFF_ALLIANCE_DEFENDS];
+    if (v > 1) return 0;
+    ((pushboolean_fn)at(RVA_PUSHBOOLEAN))(L, v);
+    return 1;
+}
+
 /* rome_ai_connected(): whether the server is connected. The script hands the army back to the game AI when it is
  * not: silence alone means nothing, because the server sends orders only when they change. */
 static int __cdecl l_connected(void *L) {
@@ -227,6 +244,7 @@ static void run_battle_script(void *L) {
     set_global_fn(L, "rome_ai_recv", l_recv);
     set_global_fn(L, "rome_ai_morale", l_morale);
     set_global_fn(L, "rome_ai_connected", l_connected);
+    set_global_fn(L, "rome_ai_defends", l_defends);
     char chunk[MAX_PATH + 256];
     int n = snprintf(chunk, sizeof chunk,
                      "local ok, err = pcall(dofile, [==[%s\\attila_battle.lua]==])\n"
