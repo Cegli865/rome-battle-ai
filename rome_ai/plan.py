@@ -266,6 +266,9 @@ ATTILA_ONLY_FIELDS = {"GroupOrder": ["ability"], "ReflexOrder": ["ability"]}
 ATTILA_DESCRIPTIONS = {
     ("GroupOrder", "use_ability"): "true: units of the group switch on the ability named in ability, as soon as it is "
                                    "ready; false: switch a formation off (timed abilities run out by themselves)",
+    ("GroupOrder", "ability_enemy_within_m"): "With use_ability=true: use it only once the nearest enemy is closer "
+                                              "than this (e.g. 40 for frenzy just before the charge); omitted = as "
+                                              "soon as it is ready",
     ("ReflexOrder", "on"): "ability: on (default) or off",
 }
 

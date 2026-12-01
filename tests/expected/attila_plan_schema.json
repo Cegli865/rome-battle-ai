@@ -131,7 +131,7 @@
       }
      ],
      "default": null,
-     "description": "With use_ability=true: use it only once the nearest enemy is closer than this (e.g. 40 for a warcry just before the charge); omitted = as soon as it is ready",
+     "description": "With use_ability=true: use it only once the nearest enemy is closer than this (e.g. 40 for frenzy just before the charge); omitted = as soon as it is ready",
      "title": "Ability Enemy Within M"
     },
     "attack_from": {
