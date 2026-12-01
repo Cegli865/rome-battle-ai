@@ -58,6 +58,7 @@ class BattleSession:
         self.general = general
         self.plan_interval = plan_interval
         self.writer = writer
+        self.game = Hello().game  # from the hook's hello; an older hook without one is Rome
         self.start: BattleStart | None = None
         self.executor: Executor | None = None
         self.positions: collections.deque = collections.deque()  # (battle time, {unit: (x, y)}) for STUCK detection
@@ -104,12 +105,13 @@ class BattleSession:
             self.battle_log.close()
         path = LOG_DIR / time.strftime("battle-%Y%m%d-%H%M%S.jsonl")
         self.battle_log = open(path, "a", encoding="utf-8")
-        self._log_event("battle_start", start=msg.model_dump(), rules=self.general.rules, strategy=self.general.strategy,
+        self._log_event("battle_start", game=self.game, start=msg.model_dump(), rules=self.general.rules, strategy=self.general.strategy,
                         general=self.general.describe() if hasattr(self.general, "describe") else None)
         log.info("battle log: %s", path)
         self.planner = asyncio.create_task(self._plan_loop())
         log.info(
-            "battle started (%s, %s), AI controls alliance %d, %d rules from %s, %d strategy points from %s",
+            "battle started (%s, %s, %s), AI controls alliance %d, %d rules from %s, %d strategy points from %s",
+            self.game,
             "settlement" if msg.map.settlement else f"type {msg.battle_type}",
             "AI attacks" if not msg.player_is_attacker else "AI defends",
             msg.ai_alliance, n_rules, RULES_FILE.name, n_strategy, STRATEGY_FILE.name,
@@ -479,6 +481,7 @@ def make_handler(general: General, plan_interval: float):
                     continue
                 if isinstance(msg, Hello):
                     log.info("hello: %s v%d%s", msg.game, msg.version, f", game at {msg.exe}" if msg.exe else "")
+                    session.game = msg.game
                     if msg.exe:
                         from .units_db import use_game_exe
 
