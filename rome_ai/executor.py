@@ -16,9 +16,10 @@ from __future__ import annotations
 
 import math
 
+from . import units_attila
 from .geometry import centroid, dist, surrounded, unit_vec
 from .plan import GroupOrder, Plan
-from .protocol import SHARED_ORDERS, Attack, AttackBuilding, BattleStart, DropEngine, Rally, SpecialAbility, Withdraw, FireAtWill, Formation, Halt, Move, Order, Skirmish, State, Unit
+from .protocol import ATTILA_ORDERS, Attack, AttackBuilding, BattleStart, DropEngine, Rally, SpecialAbility, Withdraw, FireAtWill, Formation, Halt, Move, Order, Skirmish, State, Unit
 
 # Physical size of a man in formation (metres of frontage per man), used to turn "ranks" into a width in men and
 # a line into unit frontages. Not tactics, just geometry.
@@ -61,6 +62,8 @@ class Executor:
         self.dropped: dict[int, float] = {}  # unit -> battle time a drop_engine was last sent
         self.rally_sent: dict[int, float] = {}  # general -> battle time rally was last toggled
         self.ability_sent: dict[int, float] = {}  # unit -> battle time its special ability was last ordered
+        self.ability_key: dict[int, str] = {}  # Attila: unit -> key of the ability last ordered
+        self.ability_used: dict[tuple[int, str], float] = {}  # Attila: (unit, timed ability) -> battle time used
         from .reflexes import ReflexEngine
 
         self.reflexes = ReflexEngine(start)
@@ -140,11 +143,52 @@ class Executor:
                 orders[u.id] = o
             for u in units:
                 o = orders.get(u.id)
-                if o is not None and self._changed(u, o, state.t):
+                prev = self.last.get(u.id)
+                send = o is not None and self._changed(u, o, state.t)
+                if self.start.game == "attila":
+                    hold, toggle = self._attila_ability(u, g, o, send, state.t)
+                    out += toggle
+                    if hold:
+                        send = False
+                        self.last[u.id] = prev
+                if send:
                     out.append(o)
-        if self.start.game == "attila":  # its hook carries out only the shared orders
-            out = [o for o in out if o.cmd in SHARED_ORDERS]
+        if self.start.game == "attila":
+            out = [o for o in out if o.cmd in ATTILA_ORDERS]
         return out
+
+    def _attila_ability(self, u: Unit, g: GroupOrder, o: Order | None, send: bool, now: float
+                        ) -> tuple[bool, list[Order]]:
+        """Attila abilities, each named by its key. Returns whether the unit's order must wait, and the toggles.
+        A unit cannot move in a stationary formation: it is switched off first and the order waits for it; one is
+        switched on only once the unit stands with nothing left to do."""
+        on = units_attila.ability_on(u, self.ability_key.get(u.id))
+        kind = units_attila.ABILITIES[on].kind if on else None
+        if send and o.cmd in ("move", "attack") and kind == "stationary":
+            return True, self._toggle(u, on, now)
+        if g.use_ability is False and kind in ("formation", "stationary"):
+            return False, self._toggle(u, on, now)
+        want = g.ability if g.use_ability and g.ability in (u.abilities or ()) else None
+        a = units_attila.ABILITIES.get(want)
+        if a is None or want == on:
+            return False, []
+        if g.ability_enemy_within_m is not None and not any(dist(u, f) < g.ability_enemy_within_m for f in self.foes):
+            return False, []
+        if a.kind == "timed" and now - self.ability_used.get((u.id, want), -1e9) < a.active_s + a.recharge_s:
+            return False, []
+        if a.kind == "stationary" and (o is not None or u.action != "idle"):
+            return False, []
+        return False, self._toggle(u, want, now)
+
+    def _toggle(self, u: Unit, key: str, now: float) -> list[Order]:
+        # the state lags the order: a second toggle sent too soon would undo the first
+        if now - self.ability_sent.get(u.id, -1e9) <= RESEND_AFTER:
+            return []
+        self.ability_sent[u.id] = now
+        self.ability_key[u.id] = key
+        if units_attila.ABILITIES[key].kind == "timed":
+            self.ability_used[(u.id, key)] = now
+        return [SpecialAbility(unit=u.id, ability=key)]
 
     def _phalanx(self, u: Unit, g: GroupOrder, o: Order | None, by_id, now: float
                  ) -> tuple[Order | None, list[Order]]:

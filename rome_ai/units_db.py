@@ -80,6 +80,9 @@ def describe_battle_units(units) -> str:
         if u.name not in seen:
             if _attila():
                 seen[u.name] = units_attila.describe_type(getattr(u, "game_class", None)) or "no data"
+                abilities = units_attila.describe_abilities(getattr(u, "abilities", None))
+                if abilities:
+                    seen[u.name] += f"; abilities: {abilities}"
             else:
                 seen[u.name] = units_rome.describe_type(u.name) or "no data"
         if u.category == "siege":

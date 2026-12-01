@@ -290,6 +290,27 @@ local MORALE_STATES = { "impetuous", "eager", "confident", "steady", "shaken", "
 local FATIGUE_MAX = 10000
 local FATIGUE_STATES = { "fresh", "active", "winded", "tired", "very tired", "exhausted" }
 
+-- The ability keys the server knows (units_attila.ABILITIES). can_perform_special_ability is true for each ability of
+-- the unit's type, also while it is active or recharging, so each unit is asked once.
+local ABILITY_KEYS = {
+    "form_shield_wall", "form_hoplite_phalanx", "form_pike_wall", "form_testudo", "form_wedge", "form_flying_wedge",
+    "form_diamond", "form_shield_screen", "form_testudo_defensive", "form_pike_square", "rapid_advance",
+    "steady_retreat", "frenzy", "frenzied_charge", "frenzied_charge_inf", "killing_spree", "cavalry_counter_tactics",
+    "headhunt", "use_the_whip", "precision_shot", "quick_reload",
+}
+local unit_abilities = {} -- unit id -> its ability keys as a JSON array, false for none
+
+local function abilities(id, unit)
+    if unit_abilities[id] == nil then
+        local keys = {}
+        for _, key in ipairs(ABILITY_KEYS) do
+            if try(unit, "can_perform_special_ability", key) == true then keys[#keys + 1] = json_string(key) end
+        end
+        unit_abilities[id] = #keys > 0 and raw("[" .. table.concat(keys, ",") .. "]")
+    end
+    return unit_abilities[id]
+end
+
 local function action(unit)
     if try(unit, "is_routing") then return "routing" end
     if try(unit, "is_moving_fast") then return "running" end
@@ -313,6 +334,9 @@ local function unit_json(side, army, index, unit, general_addr)
     local fatigue, label = rome_ai_fatigue(unit)
     local ammo_start = try(unit, "starting_ammo")
     local ammo = ammo_start and ammo_start > 0 and math.max(0, math.min(1, (try(unit, "ammo_left") or 0) / ammo_start)) or nil
+    local keys = abilities(id, unit)
+    local active, formation
+    if keys then active, formation = rome_ai_ability(unit) end
     return json_object({
         { "id", id },
         { "alliance", side },
@@ -333,6 +357,9 @@ local function unit_json(side, army, index, unit, general_addr)
         { "range_m", range and range > 0 and range or nil },
         { "width_m", try(unit, "ordered_width") }, -- the unit's current front width
         { "under_fire", try(unit, "is_under_missile_attack") == true or nil },
+        { "abilities", keys or nil },
+        { "ability_active", active and active ~= 0 },
+        { "special_formation", formation },
         { "action", action(unit) },
     }), id, category
 end
@@ -580,6 +607,8 @@ end
 
 function ORDERS.halt(uc) uc:halt() end
 function ORDERS.fire_at_will(uc, o) uc:fire_at_will(o.on == true) end
+-- each call switches the ability on, or off when it is active
+function ORDERS.special_ability(uc, o) uc:perform_special_ability(o.ability) end
 
 local skipped = {}
 local failures = {} -- "cmd: error" -> count; each failure is logged once, then counted

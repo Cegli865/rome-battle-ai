@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import unittest
 from types import SimpleNamespace
 
 from rome_ai import units_attila, units_db, units_rome
@@ -7,9 +8,10 @@ from rome_ai import units_attila, units_db, units_rome
 from .support import GameData, check_expected
 
 
-def unit(i, name, category, x, y, heading=0.0, width=0, game_class=None, run=0.0):
+def unit(i, name, category, x, y, heading=0.0, width=0, game_class=None, run=0.0, abilities=None):
     return SimpleNamespace(id=i, name=name, category=category, x=x, y=y, heading=heading, width_men=width,
-                           game_class=game_class, walk_speed=run / 2, run_speed=run, charge_speed=run * 1.2)
+                           game_class=game_class, walk_speed=run / 2, run_speed=run, charge_speed=run * 1.2,
+                           abilities=abilities)
 
 
 def report(units) -> str:
@@ -43,8 +45,9 @@ class AttilaUnits(GameData):
         self.addCleanup(lambda: (units_attila.GAME_RANGES.clear(), units_attila.GAME_RANGES.update(saved)))
 
     def test_unit_data(self):
-        units = [unit(1, "att_test_archers", "missile", 0, 0, game_class="inf_mis"),
-                 unit(2, "att_test_swords", "infantry", 40, 0, game_class="inf_mel"),
+        units = [unit(1, "att_test_archers", "missile", 0, 0, game_class="inf_mis", abilities=["precision_shot"]),
+                 unit(2, "att_test_swords", "infantry", 40, 0, game_class="inf_mel",
+                      abilities=["form_shield_wall", "form_testudo", "frenzy", "att_test_unknown_ability"]),
                  unit(3, "att_test_new_class", "other", 80, 0, game_class="new_class")]
         check_expected(self, "units_attila.txt", report(units))
 
@@ -52,3 +55,39 @@ class AttilaUnits(GameData):
         units = [unit(1, "hastati", "infantry", 0, 0, width=40, game_class="inf_mel")]
         report(units)
         self.assertEqual(units_rome.database.cache_info().misses, 0)
+
+
+def attila_unit(abilities, active=False, formation=0):
+    return SimpleNamespace(abilities=abilities, ability_active=active, special_formation=formation)
+
+
+class AttilaAbilities(unittest.TestCase):
+    def test_nothing_on(self):
+        self.assertIsNone(units_attila.ability_on(attila_unit(["form_shield_screen", "frenzy"])))
+
+    def test_formation_by_its_code(self):
+        u = attila_unit(["form_shield_wall", "form_wedge"], active=True, formation=10)
+        self.assertEqual(units_attila.ability_on(u), "form_wedge")
+
+    def test_only_formation_with_an_unknown_code(self):
+        u = attila_unit(["form_pike_square", "frenzy"], active=True, formation=99)
+        self.assertEqual(units_attila.ability_on(u), "form_pike_square")
+        self.assertTrue(units_attila.stationary(u))
+
+    def test_two_formations_with_an_unknown_code(self):
+        u = attila_unit(["form_shield_wall", "form_testudo"], active=True, formation=99)
+        self.assertIsNone(units_attila.ability_on(u))
+        self.assertEqual(units_attila.ability_on(u, "form_testudo"), "form_testudo")
+
+    def test_timed_ability(self):
+        u = attila_unit(["form_shield_screen", "frenzy"], active=True)
+        self.assertEqual(units_attila.ability_on(u), "frenzy")
+        self.assertFalse(units_attila.stationary(u))
+        two = attila_unit(["precision_shot", "quick_reload"], active=True)
+        self.assertIsNone(units_attila.ability_on(two))
+        self.assertEqual(units_attila.ability_on(two, "quick_reload"), "quick_reload")
+
+    def test_every_ability_is_described(self):
+        for key, a in units_attila.ABILITIES.items():
+            self.assertTrue(a.name and a.effect, key)
+            self.assertEqual(a.kind in ("formation", "stationary"), a.active_s is None, key)

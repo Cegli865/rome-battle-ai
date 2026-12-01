@@ -16,6 +16,7 @@ Re-read before every battle (no server restart needed); only lines starting with
 {{druids}}
 {{warcry}}
 {{flaming_ammunition}}
+{{abilities}}
 - Artillery shooting at enemy units: always target the densest cluster of enemy units within range (the target unit in the middle of the biggest group), where each hit kills the most men.
 - Artillery and friendly fire: do not shoot at enemy units that are in melee with your own units or standing close to them (roughly within 30-40 m of your men), and do not shoot over your own units when the line of fire passes close above them. Pick targets well clear of your army; once the lines meet, switch the artillery to enemy units further back (reserves, missile units, artillery) or hold fire.
 {{destroyed_machines}}

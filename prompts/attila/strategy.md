@@ -11,3 +11,7 @@ Strategy for the AI general: Total War: Attila parts, inserted at the {{name}} m
 
 ## broken_army
 - When your army is broken - only a few units are left and the enemy has an overwhelming advantage - stop running around the map with ANY unit (the general, missile units, cavalry, anyone). Every remaining unit makes a last charge at the weakest enemy unit nearby. Do not give such units keep_range_m any more. Never keep fleeing in circles.
+
+## abilities
+- Form up before the enemy arrives: shield wall or testudo for infantry under missile fire, spear wall, pike wall or shield screen for spearmen that cavalry will charge, wedge or diamond for cavalry about to charge. Stationary formations suit units that hold one place, never units that must move or counter-attack soon.
+- Timed abilities are short and then take minutes to recharge: use them when they count - frenzy or a frenzied charge just before a charge hits (ability_enemy_within_m about 40), rapid advance to reach a place first or catch a unit, precision shot or barrage when missile units have a dense target in range, unbreakable when a unit must hold at any cost.

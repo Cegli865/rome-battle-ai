@@ -89,6 +89,7 @@ class ReflexOrder(BaseModel):
                                   "board). Independent of fire_at_will")
     charge_without_phalanx: bool = Field(default=False, description="attack, phalanx / schiltrom units: charge at a run all the way and fight without the phalanx (a deliberate choice; by default they walk the last metres and fight in it)")
     on: bool | None = Field(default=None, description="ability / rally")
+    ability: str | None = Field(default=None, description="ability: the key of the ability (from UNIT TYPES)")
     formation: Literal["square", "horde", "wedge", "shield_wall"] | None = None
 
     @model_validator(mode="after")
@@ -196,6 +197,8 @@ class GroupOrder(BaseModel):
         default=None, description="true: units of the group switch on / use their special ability (warcry, druid "
                                   "chant, screeching women, cantabrian circle, flaming ammunition) as soon as it is "
                                   "ready; false: switch a toggled ability (e.g. flaming ammunition) off")
+    ability: str | None = Field(default=None, description="With use_ability: the key of the ability (from UNIT "
+                                                          "TYPES); units of the group without it ignore it")
     ability_enemy_within_m: float | None = Field(
         default=None, description="With use_ability=true: use it only once the nearest enemy is closer than this "
                                   "(e.g. 40 for a warcry just before the charge); omitted = as soon as it is ready")
@@ -252,23 +255,37 @@ class Plan(BaseModel):
 # withdraw, as the game's own AI never withdraws.
 ROME_ONLY_FIELDS = {
     "Plan": ["route_requests"],
-    "GroupOrder": ["path", "target_building", "formation", "charge_without_phalanx", "skirmish", "use_ability",
-                   "ability_enemy_within_m", "rally", "drop_equipment"],
-    "ReflexOrder": ["charge_without_phalanx", "on", "formation"],
+    "GroupOrder": ["path", "target_building", "formation", "charge_without_phalanx", "skirmish", "rally",
+                   "drop_equipment"],
+    "ReflexOrder": ["charge_without_phalanx", "formation"],
 }
 ROME_ONLY_VALUES = {("GroupOrder", "task"): ["attack_building", "withdraw"],
-                    ("ReflexOrder", "type"): ["withdraw", "ability", "rally", "formation"]}
+                    ("ReflexOrder", "type"): ["withdraw", "rally", "formation"]}
+# Attila names each ability by its key, as a unit can have several.
+ATTILA_ONLY_FIELDS = {"GroupOrder": ["ability"], "ReflexOrder": ["ability"]}
+ATTILA_DESCRIPTIONS = {
+    ("GroupOrder", "use_ability"): "true: units of the group switch on the ability named in ability, as soon as it is "
+                                   "ready; false: switch a formation off (timed abilities run out by themselves)",
+    ("ReflexOrder", "on"): "ability: on (default) or off",
+}
+
+
+def _drop_fields(schema: dict, fields: dict[str, list[str]]) -> None:
+    for model, names in fields.items():
+        d = schema if model == "Plan" else schema["$defs"][model]
+        for f in names:
+            del d["properties"][f]
 
 
 def plan_schema(game: str) -> dict:
     """The JSON schema of a plan for the game: the model is offered only the options the game's hook carries out."""
     schema = Plan.model_json_schema()
     if game != "attila":
+        _drop_fields(schema, ATTILA_ONLY_FIELDS)
         return schema
-    for model, fields in ROME_ONLY_FIELDS.items():
-        d = schema if model == "Plan" else schema["$defs"][model]
-        for f in fields:
-            del d["properties"][f]
+    _drop_fields(schema, ROME_ONLY_FIELDS)
+    for (model, field), text in ATTILA_DESCRIPTIONS.items():
+        schema["$defs"][model]["properties"][field]["description"] = text
     for (model, field), values in ROME_ONLY_VALUES.items():
         prop = schema["$defs"][model]["properties"][field]
         prop["enum"] = [v for v in prop["enum"] if v not in values]

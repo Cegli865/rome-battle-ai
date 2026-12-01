@@ -45,12 +45,13 @@ def attila_units() -> list[Unit]:
 
     return [
         u(20101, 1, "att_test_bodyguard", "general", "heavy", "cav_shk", 0, 340, 180, 80, width_m=27.9,
-          fatigue=0.26, fatigue_state="winded"),
+          fatigue=0.26, fatigue_state="winded", abilities=["form_wedge"]),
         u(20102, 1, "att_test_spears", "infantry", "spearmen", "inf_spr", -60, 300, 180, 160, width_m=19.8,
-          fatigue_state="fresh"),
+          fatigue_state="fresh", abilities=["form_shield_screen", "frenzy"], ability_active=True, special_formation=7),
         u(20103, 1, "att_test_archers", "missile", "missile", "inf_mis", 60, 320, 180, 120, range_m=150.0, width_m=30.0,
-          ammo=0.4, under_fire=True),
-        u(10101, 0, "att_test_swords", "infantry", "heavy", "inf_mel", -40, -100, 0, 160, "eager", action="moving"),
+          ammo=0.4, under_fire=True, abilities=["precision_shot"], ability_active=True),
+        u(10101, 0, "att_test_swords", "infantry", "heavy", "inf_mel", -40, -100, 0, 160, "eager", action="moving",
+          abilities=["form_shield_wall", "form_testudo"]),
         u(10102, 0, "att_test_horse_archers", "cavalry", "light", "cav_mis", 200, -80, 315, 80, "shaken",
           range_m=120.0, action="running"),
     ]

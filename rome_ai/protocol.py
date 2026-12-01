@@ -70,6 +70,11 @@ class Unit(BaseModel):
     range_m: float | None = None
     width_m: float | None = None
     under_fire: bool | None = None
+    # The unit's special ability keys (form_shield_wall, frenzy, ...; see units_attila.ABILITIES), whether one of them
+    # is active, and the game's code of the formation in use (0 none).
+    abilities: list[str] | None = None
+    ability_active: bool | None = None
+    special_formation: int | None = None
 
     model_config = {"populate_by_name": True}
 
@@ -342,6 +347,7 @@ class AttackBuilding(BaseModel):
 class SpecialAbility(BaseModel):
     cmd: Literal["special_ability"] = "special_ability"  # unit_use_special_ability (warcry, chant, ...)
     unit: int
+    ability: str | None = None  # Attila: the ability's key; each order switches it on or off
 
 
 class Rally(BaseModel):
@@ -376,6 +382,7 @@ class Skirmish(BaseModel):
 
 
 SHARED_ORDERS = {"move", "attack", "halt", "fire_at_will"}  # the orders every hook carries out
+ATTILA_ORDERS = SHARED_ORDERS | {"special_ability"}
 
 Order = Annotated[Union[Move, Attack, AttackBuilding, Halt, DropEngine, SpecialAbility, Rally, Withdraw, Turn, Formation, FireAtWill, Skirmish], Field(discriminator="cmd")]
 

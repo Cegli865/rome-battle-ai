@@ -231,7 +231,8 @@ class ReflexEngine:
         elif o.type == "withdraw":
             upd.update(task="withdraw")
         elif o.type == "ability":
-            upd.update(use_ability=True if o.on is None else o.on, ability_enemy_within_m=None)
+            upd.update(use_ability=True if o.on is None else o.on, ability_enemy_within_m=None,
+                       ability=o.ability or g.ability)
         elif o.type == "rally":
             upd.update(rally=True if o.on is None else o.on)
         elif o.type == "formation" and o.formation:

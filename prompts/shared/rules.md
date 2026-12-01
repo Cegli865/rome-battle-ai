@@ -16,6 +16,7 @@ group that breaks one.
 {{elephants_and_chariots}}
 {{phalanx}}
 {{fatigue}}
+{{abilities}}
 {{withdraw}}
 {{hiding}}
 - Give every unit a task in every plan. Units left out of the plan stand still and do nothing.

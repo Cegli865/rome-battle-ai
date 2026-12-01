@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 
+from . import units_attila
 from .geometry import SURROUNDED_M, alive, bearing, centroid, compass, dist, nearest, surrounded
 from .protocol import BattleStart, State, Unit
 
@@ -81,6 +82,12 @@ def _cond(u: Unit, lost: int = 0, nearest_foe_m: float = 1e9, stuck: bool = Fals
         parts.append(f"{what} ready")
     elif u.ability:
         parts.append(f"{what} not ready")
+    if u.ability_active:
+        key = units_attila.ability_on(u)
+        if key is None:
+            parts.append("ABILITY ON")
+        else:
+            parts.append(f"{key} ON" + (" (CANNOT MOVE)" if units_attila.stationary(u) else ""))
     if u.category == "siege":  # artillery: how many of its machines are still there
         parts.append(f"{u.engines} machine{'s' if u.engines != 1 else ''}" + (" - ALL DESTROYED, harmless" if u.engines == 0 else ""))
     if u.engines > 0 and u.category != "siege":  # artillery reports its own engine here, not carried equipment

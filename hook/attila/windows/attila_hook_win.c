@@ -73,6 +73,10 @@ static const uint32_t BATTLE_ENV_CTOR_SITES[] = {0x2d21adu, 0x30af0cu};
 #define FATIGUE_MAX 10000
 #define SOLDIERS_MAX 2000
 
+#define OFF_UNIT_ABILITY_ACTIVE 0x2044u /* u32: 1 while one of the unit's special abilities is active (a formation too) */
+#define OFF_UNIT_SPECIAL_FORMATION 0x2058u /* u32: the formation in use, 0 for none: diamond 2, hoplite phalanx 6,
+                                            * shield screen 7, wedge 10 */
+
 /* The battle object: *( *(global) + 0x324 ), the object the Lua battle methods use. */
 #define RVA_BATTLE_GLOBAL 0x1f49e0cu
 #define OFF_BATTLE_OBJECT 0x324u
@@ -292,6 +296,16 @@ static int __cdecl l_fatigue(void *L) {
     return 2;
 }
 
+/* rome_ai_ability(unit): whether a special ability is active (1 or 0) and the formation in use, or nothing. */
+static int __cdecl l_ability(void *L) {
+    const uint8_t *unit = engine_object(L);
+    if (!unit || !readable(unit + OFF_UNIT_ABILITY_ACTIVE, OFF_UNIT_SPECIAL_FORMATION + 4 - OFF_UNIT_ABILITY_ACTIVE))
+        return 0;
+    lua_pushnumber(L, (float)*(const uint32_t *)(unit + OFF_UNIT_ABILITY_ACTIVE));
+    lua_pushnumber(L, (float)*(const uint32_t *)(unit + OFF_UNIT_SPECIAL_FORMATION));
+    return 2;
+}
+
 /* rome_ai_strength(alliance): the alliance's remaining strength (see OFF_ALLIANCE_STRENGTH), or nothing. */
 static int __cdecl l_strength(void *L) {
     const uint8_t *alliance = engine_object(L);
@@ -327,6 +341,7 @@ static void run_battle_script(void *L) {
     set_global_fn(L, "rome_ai_battle_type", l_battle_type);
     set_global_fn(L, "rome_ai_fatigue", l_fatigue);
     set_global_fn(L, "rome_ai_strength", l_strength);
+    set_global_fn(L, "rome_ai_ability", l_ability);
     char chunk[MAX_PATH + 256];
     int n = snprintf(chunk, sizeof chunk,
                      "local ok, err = pcall(dofile, [==[%s\\attila_battle.lua]==])\n"
