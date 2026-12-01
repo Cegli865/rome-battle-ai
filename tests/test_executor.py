@@ -29,3 +29,22 @@ class GameOrders(unittest.TestCase):
         sent = orders("attila")
         self.assertIn("move", sent)
         self.assertLessEqual(sent, SHARED_ORDERS)
+
+
+class LineLayout(unittest.TestCase):
+    def test_attila_line_uses_the_real_front_width(self):
+        def unit(i, x):
+            return Unit(id=i, alliance=1, name="att_test_spears", category="infantry", cls="spearmen", x=x, y=0,
+                        heading=0, soldiers=160, max_soldiers=160, morale=1, fatigue=0, width_m=20.0)
+
+        foe = Unit(id=10101, alliance=0, name="test foe", category="infantry", cls="heavy", x=0, y=-500, heading=0,
+                   soldiers=100, max_soldiers=100, morale=1, fatigue=0)
+        group = GroupOrder(name="line", unit_ids=[20101, 20102, 20103], task="move", target_point=[0, 100],
+                           shape="line", spacing_m=4, facing_deg=0, lookahead=NO_LOOKAHEAD)
+        executor = Executor(BattleStart(game="attila"))
+        state = State(t=10, units=[unit(20101, -40), unit(20102, 0), unit(20103, 40), foe])
+        moves = sorted((o for o in executor.tick(state, Plan(intent="", note="", groups=[group])) if o.cmd == "move"),
+                       key=lambda o: o.x)
+        self.assertEqual(len(moves), 3)
+        self.assertAlmostEqual(moves[1].x - moves[0].x, 24.0, delta=0.5)
+        self.assertAlmostEqual(moves[2].x - moves[1].x, 24.0, delta=0.5)

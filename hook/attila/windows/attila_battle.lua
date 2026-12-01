@@ -286,6 +286,9 @@ local function classify(unit)
 end
 
 local MORALE_STATES = { "impetuous", "eager", "confident", "steady", "shaken", "broken", "shattered" }
+-- rome_ai_fatigue: the soldiers' average fatigue up to FATIGUE_MAX, and their most common label 0 .. 5
+local FATIGUE_MAX = 10000
+local FATIGUE_STATES = { "fresh", "active", "winded", "tired", "very tired", "exhausted" }
 
 local function action(unit)
     if try(unit, "is_routing") then return "routing" end
@@ -307,6 +310,9 @@ local function unit_json(side, army, index, unit, general_addr)
     end
     local pos = try(unit, "position")
     local range = try(unit, "missile_range")
+    local fatigue, label = rome_ai_fatigue(unit)
+    local ammo_start = try(unit, "starting_ammo")
+    local ammo = ammo_start and ammo_start > 0 and math.max(0, math.min(1, (try(unit, "ammo_left") or 0) / ammo_start)) or nil
     return json_object({
         { "id", id },
         { "alliance", side },
@@ -321,8 +327,12 @@ local function unit_json(side, army, index, unit, general_addr)
         { "max_soldiers", try(unit, "initial_number_of_men") or 0 },
         { "morale", morale },
         { "morale_state", state and MORALE_STATES[state] },
-        { "fatigue", 0 },
+        { "fatigue", fatigue and fatigue / FATIGUE_MAX or 0 },
+        { "fatigue_state", label and FATIGUE_STATES[label + 1] },
+        { "ammo", ammo },
         { "range_m", range and range > 0 and range or nil },
+        { "width_m", try(unit, "ordered_width") }, -- the unit's current front width
+        { "under_fire", try(unit, "is_under_missile_attack") == true or nil },
         { "action", action(unit) },
     }), id, category
 end
@@ -687,6 +697,19 @@ end
 local LAND_BATTLE = 0
 local active = true
 
+-- Once the battle is decided, the loser's strength is exactly 0. A battle ended from the menu has no winner.
+local winner
+
+local function decided_winner(phase)
+    local alliances = try(battle, "alliances")
+    local player = rome_ai_strength(try(alliances, "item", player_alliance))
+    local ai = rome_ai_strength(ai_alliance())
+    send_log(string.format("%s: strength player %s, AI %s", phase, tostring(player), tostring(ai)))
+    if player == 0 and ai and ai > 0 then return 1 end
+    if ai == 0 and player and player > 0 then return 0 end
+    return nil
+end
+
 local function on_phase(name)
     if not active then return end
     if name == "Startup" then
@@ -705,10 +728,13 @@ local function on_phase(name)
         end
         announce()
         battle:register_repeating_timer("rome_ai_tick", TICK_MS)
+    elseif name == "VictoryCountdown" then
+        winner = decided_winner(name)
     elseif name == "Complete" then
+        if winner == nil then winner = decided_winner(name) end
         release_all("the battle is over")
         if dropped > 0 then send_log("dropped " .. dropped .. " calls of the battle script for the AI side") end
-        rome_ai_send(json_object({ { "type", "battle_end" } }))
+        rome_ai_send(json_object({ { "type", "battle_end" }, { "winner_alliance", winner } }))
     end
 end
 

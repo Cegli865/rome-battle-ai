@@ -10,7 +10,8 @@ from rome_ai.protocol import Attack, BattleStart, Control, Hello, Move, Orders, 
 # One unit as the Attila battle script writes it (attila_battle.lua, unit_json).
 ATTILA_UNIT = ('{"id":20101,"alliance":1,"name":"att_test_spears","category":"infantry","class":"spearmen",'
                '"game_class":"inf_spr","x":12.50,"y":-30.25,"heading":180.00,"soldiers":160,"max_soldiers":160,'
-               '"morale":0.64,"morale_state":"steady","fatigue":0,"range_m":null,"action":"idle"}')
+               '"morale":0.64,"morale_state":"steady","fatigue":0.26,"fatigue_state":"winded","width_m":19.80,'
+               '"under_fire":true,"action":"idle"}')
 
 
 class GameMessages(unittest.TestCase):
@@ -31,11 +32,13 @@ class GameMessages(unittest.TestCase):
         self.assertIsInstance(msg, State)
         u = msg.units[0]
         self.assertEqual((u.cls, u.game_class, u.morale_state, u.range_m), ("spearmen", "inf_spr", "steady", None))
+        self.assertEqual((u.fatigue, u.fatigue_state, u.width_m, u.under_fire), (0.26, "winded", 19.8, True))
         self.assertEqual((u.width_men, u.rally, u.formation), (0, -1, "unknown"))  # Rome-only fields keep defaults
 
     def test_rome_state_round_trip(self):
         unit = json.loads(ATTILA_UNIT)
-        del unit["game_class"], unit["morale_state"], unit["range_m"]
+        for attila_only in ("game_class", "morale_state", "fatigue_state", "width_m", "under_fire"):
+            del unit[attila_only]
         unit.update(formation="phalanx", width_men=40, rally=0, ammo=0.5)
         msg = parse_game_message(json.dumps({"type": "state", "t": 1.0, "units": [unit]}))
         again = parse_game_message(dump(msg))

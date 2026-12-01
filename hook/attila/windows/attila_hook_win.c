@@ -61,6 +61,17 @@ static const uint32_t BATTLE_ENV_CTOR_SITES[] = {0x2d21adu, 0x30af0cu};
 #define OFF_ARMY_GENERAL_UNIT 0x244u /* engine unit of the army's general (its commander's own unit) */
 #define OFF_ALLIANCE_DEFENDS 0x65u /* u8: 1 on the defending alliance, 0 on the attacking one; +0x69 is 1 on the
                                     * player's alliance */
+#define OFF_ALLIANCE_STRENGTH 0x40u /* f32: the alliance's remaining strength; exactly 0 for the loser once the battle
+                                     * is decided (the VictoryCountdown phase) */
+
+/* Fatigue is kept per soldier, not on the unit. The unit holds its soldier count and an array of soldier pointers;
+ * the function at RVA 0x3e95a0 steps each soldier's label against the _kv_fatigue thresholds. */
+#define OFF_UNIT_SOLDIER_COUNT 0x144u /* s32: equals the unit's men */
+#define OFF_UNIT_SOLDIERS 0x148u      /* pointer to the array of soldier pointers */
+#define OFF_SOLDIER_FATIGUE 0x3f8u    /* s32 0 (fresh) .. FATIGUE_MAX */
+#define OFF_SOLDIER_FATIGUE_LABEL 0x3fcu /* s32 0 fresh, 1 active, 2 winded, 3 tired, 4 very tired, 5 exhausted */
+#define FATIGUE_MAX 10000
+#define SOLDIERS_MAX 2000
 
 /* The battle object: *( *(global) + 0x324 ), the object the Lua battle methods use. */
 #define RVA_BATTLE_GLOBAL 0x1f49e0cu
@@ -252,6 +263,43 @@ static int __cdecl l_battle_type(void *L) {
     return 1;
 }
 
+/* rome_ai_fatigue(unit): the soldiers' average fatigue (0 .. FATIGUE_MAX) and their most common fatigue label (0 .. 5),
+ * or nothing when the unit cannot be read. */
+static int __cdecl l_fatigue(void *L) {
+    const uint8_t *unit = engine_object(L);
+    if (!unit || !readable(unit + OFF_UNIT_SOLDIER_COUNT, 8)) return 0;
+    int32_t n = *(const int32_t *)(unit + OFF_UNIT_SOLDIER_COUNT);
+    const uint8_t *const *soldiers = *(const uint8_t *const *const *)(unit + OFF_UNIT_SOLDIERS);
+    if (n <= 0 || n > SOLDIERS_MAX || !readable(soldiers, (size_t)n * sizeof *soldiers)) return 0;
+    long long sum = 0;
+    int read = 0, labels[6] = {0};
+    for (int i = 0; i < n; i++) {
+        const uint8_t *soldier = soldiers[i];
+        if (!readable(soldier + OFF_SOLDIER_FATIGUE, 8)) continue;
+        int32_t fatigue = *(const int32_t *)(soldier + OFF_SOLDIER_FATIGUE);
+        int32_t label = *(const int32_t *)(soldier + OFF_SOLDIER_FATIGUE_LABEL);
+        if (fatigue < 0 || fatigue > FATIGUE_MAX || label < 0 || label > 5) continue;
+        sum += fatigue;
+        labels[label]++;
+        read++;
+    }
+    if (!read) return 0;
+    int common = 0;
+    for (int i = 1; i < 6; i++)
+        if (labels[i] > labels[common]) common = i;
+    lua_pushnumber(L, (float)(sum / read));
+    lua_pushnumber(L, (float)common);
+    return 2;
+}
+
+/* rome_ai_strength(alliance): the alliance's remaining strength (see OFF_ALLIANCE_STRENGTH), or nothing. */
+static int __cdecl l_strength(void *L) {
+    const uint8_t *alliance = engine_object(L);
+    if (!alliance || !readable(alliance + OFF_ALLIANCE_STRENGTH, 4)) return 0;
+    lua_pushnumber(L, *(const float *)(alliance + OFF_ALLIANCE_STRENGTH));
+    return 1;
+}
+
 /* rome_ai_connected(): whether the server is connected. The script hands the army back to the game AI when it is
  * not: silence alone means nothing, because the server sends orders only when they change. */
 static int __cdecl l_connected(void *L) {
@@ -277,6 +325,8 @@ static void run_battle_script(void *L) {
     set_global_fn(L, "rome_ai_defends", l_defends);
     set_global_fn(L, "rome_ai_general", l_general);
     set_global_fn(L, "rome_ai_battle_type", l_battle_type);
+    set_global_fn(L, "rome_ai_fatigue", l_fatigue);
+    set_global_fn(L, "rome_ai_strength", l_strength);
     char chunk[MAX_PATH + 256];
     int n = snprintf(chunk, sizeof chunk,
                      "local ok, err = pcall(dofile, [==[%s\\attila_battle.lua]==])\n"

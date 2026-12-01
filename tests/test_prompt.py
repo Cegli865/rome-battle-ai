@@ -38,15 +38,18 @@ def rome_units() -> list[Unit]:
 
 
 def attila_units() -> list[Unit]:
-    def u(i, alliance, name, category, cls, game_class, x, y, heading, men, state="steady", **kw):
+    def u(i, alliance, name, category, cls, game_class, x, y, heading, men, state="steady", fatigue=0.0, **kw):
         return Unit(id=i, alliance=alliance, name=name, category=category, cls=cls, x=x, y=y, heading=heading,
-                    soldiers=men, max_soldiers=men, morale=0.9, fatigue=0, game_class=game_class, morale_state=state,
-                    **kw)
+                    soldiers=men, max_soldiers=men, morale=0.9, fatigue=fatigue, game_class=game_class,
+                    morale_state=state, **kw)
 
     return [
-        u(20101, 1, "att_test_bodyguard", "general", "heavy", "cav_shk", 0, 340, 180, 80),
-        u(20102, 1, "att_test_spears", "infantry", "spearmen", "inf_spr", -60, 300, 180, 160),
-        u(20103, 1, "att_test_archers", "missile", "missile", "inf_mis", 60, 320, 180, 120, range_m=150.0),
+        u(20101, 1, "att_test_bodyguard", "general", "heavy", "cav_shk", 0, 340, 180, 80, width_m=27.9,
+          fatigue=0.26, fatigue_state="winded"),
+        u(20102, 1, "att_test_spears", "infantry", "spearmen", "inf_spr", -60, 300, 180, 160, width_m=19.8,
+          fatigue_state="fresh"),
+        u(20103, 1, "att_test_archers", "missile", "missile", "inf_mis", 60, 320, 180, 120, range_m=150.0, width_m=30.0,
+          ammo=0.4, under_fire=True),
         u(10101, 0, "att_test_swords", "infantry", "heavy", "inf_mel", -40, -100, 0, 160, "eager", action="moving"),
         u(10102, 0, "att_test_horse_archers", "cavalry", "light", "cav_mis", 200, -80, 315, 80, "shaken",
           range_m=120.0, action="running"),

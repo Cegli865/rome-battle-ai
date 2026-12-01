@@ -35,8 +35,13 @@ def _cond(u: Unit, lost: int = 0, nearest_foe_m: float = 1e9, stuck: bool = Fals
     parts = [f"{u.soldiers}/{u.max_soldiers} m{u.morale * 100:.0f}" + (f" {u.morale_state}" if u.morale_state else "")]
     if lost > 0:
         under_fire = u.action not in ("melee", "routing") and nearest_foe_m > UNDER_FIRE_NO_ENEMY_WITHIN
-        parts.append(f"LOST {lost}" + (" UNDER FIRE" if under_fire else ""))
-    if u.fatigue > 0.5:
+        parts.append(f"LOST {lost}" + (" UNDER FIRE" if under_fire or u.under_fire else ""))
+    elif u.under_fire:
+        parts.append("UNDER FIRE")
+    if u.fatigue_state:
+        if u.fatigue_state != "fresh":
+            parts.append(u.fatigue_state)
+    elif u.fatigue > 0.5:
         parts.append("tired" if u.fatigue < 0.8 else "exhausted")
     if u.ammo is not None and u.ammo < 0.995:
         parts.append(f"ammo {u.ammo:.0%}")
@@ -47,7 +52,7 @@ def _cond(u: Unit, lost: int = 0, nearest_foe_m: float = 1e9, stuck: bool = Fals
 
     fr = frontage_m(u)
     if fr:
-        parts.append(f"front {fr:.0f}m ({u.width_men} men)")
+        parts.append(f"front {fr:.0f}m" + (f" ({u.width_men} men)" if u.width_men else ""))
     if u.rally == 1:
         parts.append("RALLY ON")
     elif u.rally == 0:

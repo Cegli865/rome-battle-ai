@@ -29,7 +29,7 @@ UnitAction = Literal["idle", "moving", "running", "melee", "shooting", "routing"
 
 
 class Unit(BaseModel):
-    # Shared. Attila sends fatigue 0 and no ammo yet.
+    # Shared
     id: int
     alliance: int  # 0 = player side, 1 = AI side (as in the game's alliance index)
     name: str  # e.g. "roman hastati"
@@ -61,11 +61,15 @@ class Unit(BaseModel):
     dest: list[float] | None = None  # final move destination in the unit's order queue (whoever gave the order)
     order_run: bool = False  # its current order (move or attack) is at a run
     game_ai: bool = False  # left to the game's own AI while it uses its siege equipment (our orders are ignored)
-    # Attila only. The game's unit class (inf_mel, inf_spr, cav_shk, ...), the morale state as the unit card names it
-    # (impetuous, eager, confident, steady, shaken, broken, shattered) and the missile range read from the game.
+    # Attila only. The game's unit class (inf_mel, inf_spr, cav_shk, ...), the morale and fatigue states as the unit
+    # card names them (impetuous .. shattered; fresh, active, winded, tired, very tired, exhausted), the missile range
+    # and the current front width in metres read from the game, and whether missiles hit the unit now.
     game_class: str | None = None
     morale_state: str | None = None
+    fatigue_state: str | None = None
     range_m: float | None = None
+    width_m: float | None = None
+    under_fire: bool | None = None
 
     model_config = {"populate_by_name": True}
 

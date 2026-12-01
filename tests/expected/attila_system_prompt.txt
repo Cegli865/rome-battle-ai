@@ -34,6 +34,7 @@ GAME RULES: facts about the game and hard rules of your command. They are always
 - The general (the unit marked GENERAL) matters more than any other unit: his death breaks the morale of the whole army.
 - A frontal cavalry charge on spear or pike infantry ("spear infantry" and "pike infantry" in UNIT TYPES) is almost certainly lost. Infantry with swords, axes and other non-spear weapons can be charged from the front.
 - Artillery (catapults, onagers, ballistas) is inaccurate and its shots hit everyone where they land, your own men too.
+- Fatigue: running and fighting tire units, and tired units fight worse and break sooner. Each unit line shows the game's fatigue state once a unit is no longer fresh: active, winded, tired, very tired, exhausted. Units recover quickly while they stand still: a winded unit is fresh again within about a minute.
 - No unit can leave the battlefield: there is no withdraw order. A unit with keep_range_m backs off from every enemy that comes near, for as long as it is set.
 - Give every unit a task in every plan. Units left out of the plan stand still and do nothing.
 - Hard rule for the general: whenever any enemy unit is within 200 m of the general, every order you give the general's unit has run=true - no exceptions, even for a short move inside your own formation. A walking general is caught by enemy cavalry.

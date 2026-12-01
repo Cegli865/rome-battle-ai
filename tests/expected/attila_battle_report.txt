@@ -2,9 +2,9 @@ Battle time 42s. YOU ARE THE DEFENDER - but battles are almost never decided by 
 Your army centre (0,320); enemy centre (80,-90), 418m to the S.
 
 YOUR UNITS (3 fighting):
-  #20101 att_test_bodyguard GENERAL/hvy (0,340) 80/80 m90 steady facing 180°; foe #10101 442m S
-  #20102 att_test_spears inf/spear (-60,300) 160/160 m90 steady facing 180°; foe #10101 400m S
-  #20103 att_test_archers msl/msl (60,320) 120/120 m90 steady facing 180°; foe #10102 424m S
+  #20101 att_test_bodyguard GENERAL/hvy (0,340) 80/80 m90 steady winded front 28m facing 180°; foe #10101 442m S
+  #20102 att_test_spears inf/spear (-60,300) 160/160 m90 steady front 20m facing 180°; foe #10101 400m S
+  #20103 att_test_archers msl/msl (60,320) 120/120 m90 steady UNDER FIRE ammo 40% front 30m facing 180°; foe #10102 424m S
 
 ENEMY UNITS (2 fighting):
   #10101 att_test_swords inf/hvy (-40,-100) 160/160 m90 eager moving facing 0°; foe #20102 400m N
@@ -18,9 +18,9 @@ Battle time 42s. YOU ARE THE DEFENDER - but battles are almost never decided by 
 Your army centre (0,320); enemy centre (80,-90), 418m to the S.
 
 YOUR UNITS (3 fighting):
-  #20101 att_test_bodyguard GENERAL/hvy (0,340) 80/80 m90 steady facing 180°; foe #10101 442m S
-  #20102 att_test_spears inf/spear (-60,300) 160/160 m90 steady facing 180°; foe #10101 400m S
-  #20103 att_test_archers msl/msl (60,320) 120/120 m90 steady facing 180°; foe #10102 424m S
+  #20101 att_test_bodyguard GENERAL/hvy (0,340) 80/80 m90 steady winded front 28m facing 180°; foe #10101 442m S
+  #20102 att_test_spears inf/spear (-60,300) 160/160 m90 steady front 20m facing 180°; foe #10101 400m S
+  #20103 att_test_archers msl/msl (60,320) 120/120 m90 steady UNDER FIRE ammo 40% front 30m facing 180°; foe #10102 424m S
 
 ENEMY UNITS (2 fighting):
   #10101 att_test_swords inf/hvy (-40,-100) 160/160 m90 eager moving facing 0°; foe #20102 400m N

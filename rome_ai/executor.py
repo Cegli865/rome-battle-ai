@@ -360,7 +360,9 @@ class Executor:
     def _frontage(self, u: Unit, ranks: int | None) -> float:
         from .units_db import file_spacing
 
-        if ranks is None and u.width_men:  # the unit's real current width
+        if ranks is None and u.width_m:  # the unit's real current width
+            return u.width_m
+        if ranks is None and u.width_men:
             return u.width_men * file_spacing(u.name, u.category)
         men = self._width(u, ranks) or max(4, round(u.soldiers / 4))
         return men * file_spacing(u.name, u.category)

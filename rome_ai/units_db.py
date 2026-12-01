@@ -35,6 +35,8 @@ def missile_range(name: str) -> float | None:
 
 def frontage_m(u) -> float | None:
     """Width of the unit's front in metres, from the game's current formation width."""
+    if getattr(u, "width_m", None):
+        return u.width_m
     if not getattr(u, "width_men", 0):
         return None
     return u.width_men * file_spacing(u.name, u.category)
