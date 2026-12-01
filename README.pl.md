@@ -207,14 +207,14 @@ w systemie ani w grze nie było zmieniane.
 
 Możesz uczyć generała własnej taktyki bez ruszania kodu, zwykłym angielskim, jeden punkt w linijce:
 
-- [`prompts/shared/strategy.md`](prompts/shared/strategy.md) - rady taktyczne (gdzie trzymać generała, jak używać artylerii, co robić nad
+- [`rome_ai/data/prompts/shared/strategy.md`](rome_ai/data/prompts/shared/strategy.md) - rady taktyczne (gdzie trzymać generała, jak używać artylerii, co robić nad
   rzeką...). Generał bierze je pod uwagę i może od nich odstąpić, gdy sytuacja wymaga czegoś innego. To ten
   plik edytujesz, żeby nauczyć go własnej taktyki.
-- [`prompts/shared/rules.md`](prompts/shared/rules.md) - fakty o grze i twarde zasady (śmierć generała łamie morale armii, falanga nie może
+- [`rome_ai/data/prompts/shared/rules.md`](rome_ai/data/prompts/shared/rules.md) - fakty o grze i twarde zasady (śmierć generała łamie morale armii, falanga nie może
   biec, przez zamkniętą bramę nie da się przejść...). Generał zawsze planuje z ich uwzględnieniem.
 
 Oba pliki są wczytywane przed każdą bitwą. Rady i zasady tylko dla jednej gry są w folderze tej gry, np.
-[`prompts/rome/`](prompts/rome/).
+[`rome_ai/data/prompts/rome/`](rome_ai/data/prompts/rome/).
 
 ---
 
@@ -251,7 +251,7 @@ Hook nie podejmuje decyzji taktycznych. Jest tylko mostem do gry.
   formacie JSON (`plan.py`): grupy oddziałów, każda z zadaniem (ruch, atak, atak na budynek, stój, odwrót), trasą,
   formacją (linia, kolumna albo dowolny kształt, np. czworobok z frontem na wszystkie strony) i **ustawieniami
   odruchów**. Instrukcja systemowa, zasady gry i rady taktyczne są w
-  [`prompts/`](prompts/): pliki wspólne i jeden folder na każdą grę.
+  [`rome_ai/data/prompts/`](rome_ai/data/prompts/): pliki wspólne i jeden folder na każdą grę.
 - **Wykonawca** (`executor.py`) działa co 0,5 s bez pytania modelu. Zamienia plan na rozkazy dla oddziałów
   (miejsca w szyku, punkty trasy, kierunek frontu) i uruchamia **odruchy**, które włączył dowódca:
   - `keep_range_m`: odskok od wroga, który podejdzie za blisko (strzelcy, generał);
@@ -341,7 +341,7 @@ Każdy może dołożyć swoją cegiełkę:
   Szczególnie przydadzą się testy na prawdziwym Windowsie.
 - **Pomysły i błędy:** załóż **issue**. Przy dziwnej decyzji w bitwie dołącz log bitwy z `logs/` (zapisuje,
   co generał widział i co postanowił) i, jeśli możesz, moment w bitwie.
-- **Lepsza taktyka:** poprawki [`prompts/shared/strategy.md`](prompts/shared/strategy.md) (i [`prompts/shared/rules.md`](prompts/shared/rules.md)) to też wkład w projekt.
+- **Lepsza taktyka:** poprawki [`rome_ai/data/prompts/shared/strategy.md`](rome_ai/data/prompts/shared/strategy.md) (i [`rome_ai/data/prompts/shared/rules.md`](rome_ai/data/prompts/shared/rules.md)) to też wkład w projekt.
 - **Nigdy nie wrzucaj plików samej gry.**
 
 ## Podobne projekty

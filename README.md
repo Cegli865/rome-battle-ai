@@ -208,14 +208,14 @@ Nothing else on your system or in the game was changed.
 
 You can teach the general your own tactics without touching code, in plain English, one point per line:
 
-- [`prompts/shared/strategy.md`](prompts/shared/strategy.md) - tactical advice (where to keep the general, how to use artillery, what to do
+- [`rome_ai/data/prompts/shared/strategy.md`](rome_ai/data/prompts/shared/strategy.md) - tactical advice (where to keep the general, how to use artillery, what to do
   at a river...). The general weighs it and may depart from it when the situation calls for something else.
   This is the file to edit for your own tactics.
-- [`prompts/shared/rules.md`](prompts/shared/rules.md) - facts about the game and hard rules (the general's death breaks the army's morale,
+- [`rome_ai/data/prompts/shared/rules.md`](rome_ai/data/prompts/shared/rules.md) - facts about the game and hard rules (the general's death breaks the army's morale,
   a phalanx cannot run, units cannot pass a closed gate...). The general always plans with them.
 
 Both are re-read before every battle. Advice and rules for one game only are in that game's folder, e.g.
-[`prompts/rome/`](prompts/rome/).
+[`rome_ai/data/prompts/rome/`](rome_ai/data/prompts/rome/).
 
 ---
 
@@ -252,7 +252,7 @@ The hook takes no tactical decisions. It is only the bridge to the game.
   with a **plan** in a fixed JSON schema (`plan.py`): groups of units, each with a task (move, attack, attack a
   building, halt, withdraw), a route, a formation (a line, a column, or any shape it likes, e.g. a square facing
   all sides), and **reflex settings**. The system prompt, the game rules and the tactical advice are in
-  [`prompts/`](prompts/): shared files and one folder per game.
+  [`rome_ai/data/prompts/`](rome_ai/data/prompts/): shared files and one folder per game.
 - **The executor** (`executor.py`) runs every 0.5 s without calling the model. It turns the plan into unit
   orders (formation slots, waypoints, facing) and runs the **reflexes** the commander switched on:
   - `keep_range_m`: back off from enemies that come too close (missile units, the general);
@@ -340,7 +340,7 @@ Everyone is welcome:
   on a real Windows PC is especially welcome.
 - **Ideas and bugs:** open an **issue**. For a strange decision in battle, attach the battle log from `logs/`
   (it records what the general saw and what it decided) and, if you can, the moment in the battle.
-- **Better tactics:** improvements to [`prompts/shared/strategy.md`](prompts/shared/strategy.md) (and fixes to [`prompts/shared/rules.md`](prompts/shared/rules.md)) are
+- **Better tactics:** improvements to [`rome_ai/data/prompts/shared/strategy.md`](rome_ai/data/prompts/shared/strategy.md) (and fixes to [`rome_ai/data/prompts/shared/rules.md`](rome_ai/data/prompts/shared/rules.md)) are
   contributions too.
 - **Please never commit files from the game itself.**
 
