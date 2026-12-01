@@ -342,6 +342,119 @@ local function each_unit(fn)
 end
 
 -- ----------------------------------------------------------------------------------------------------------------
+-- historical battles
+
+-- A historical battle's own script commands the AI army: it puts the units into its own unit controllers when it
+-- loads, and creates AI planners (alliance:create_ai_unit_planner()) that order them again every few seconds. Both
+-- would override the general and keep the units out of our controllers.
+-- So the methods of every unit controller and AI planner are wrapped here, before the battle's scripts load, and
+-- every controller and planner a script creates is tagged with the army or alliance that owns it. Once the battle
+-- starts, the script's controllers of the AI side are emptied, and from then on the script's calls for the AI side
+-- are dropped. Calls for the player's side pass, so cutscenes, objectives and victory conditions keep working.
+
+-- Every call for the AI side is dropped, those that only place units included: the script's controllers are empty
+-- by then, and an intro cutscene that teleports an empty controller never ends (the screen stays black).
+
+-- Controller or planner -> { owner = army or alliance, ai = true once known to belong to the AI side }.
+-- Owners are compared with ==: tostring of an engine object differs between calls.
+local script_objects = setmetatable({}, { __mode = "k" })
+local creating_ours = false -- set while this script creates its own controllers, which are never gated
+local takeover = false
+local ai_owners = {}
+local dropped = 0
+
+local function is_ai_owner(owner)
+    for _, o in ipairs(ai_owners) do
+        local ok, same = pcall(function() return o == owner end)
+        if ok and same then return true end
+    end
+    return false
+end
+
+local function tag(obj, owner)
+    if not creating_ours then script_objects[obj] = { owner = owner, ai = takeover and is_ai_owner(owner) } end
+end
+
+local function gate(mt)
+    local t = method_table(mt)
+    for name, fn in pairs(t) do
+        if type(fn) == "function" and string.sub(name, 1, 2) ~= "__" then
+            t[name] = function(self, ...)
+                local s = script_objects[self]
+                if takeover and s and s.ai then
+                    dropped = dropped + 1
+                    return nil
+                end
+                return fn(self, ...)
+            end
+        end
+    end
+end
+
+local function wrap_creator(mt, method, on_create)
+    local t = method_table(mt)
+    local create = t[method]
+    t[method] = function(self, ...)
+        local obj = create(self, ...)
+        if obj ~= nil then on_create(obj, self) end
+        return obj
+    end
+end
+
+local function install_script_gates()
+    local uc_mt = find_metatable("goto_location_angle_width")
+    local army_mt = find_metatable("create_unit_controller")
+    local alliance_mt = find_metatable("create_ai_unit_planner")
+    if not (uc_mt and army_mt and alliance_mt) then
+        send_log("engine metatables not found: a historical battle's script keeps the AI army")
+        return
+    end
+    gate(uc_mt)
+    wrap_creator(army_mt, "create_unit_controller", tag)
+    -- The planner's metatable is only known from a planner, so it is gated when the first one is made.
+    local planner_gated = false
+    wrap_creator(alliance_mt, "create_ai_unit_planner", function(planner, alliance)
+        if not planner_gated then
+            planner_gated = true
+            gate(getmetatable(planner))
+        end
+        tag(planner, alliance)
+    end)
+end
+
+local function has_script_objects()
+    return next(script_objects) ~= nil
+end
+
+-- At Deployed: from here on the AI side is ours. Returns how many script controllers were emptied.
+local function start_takeover()
+    ai_owners = {}
+    local alliances = try(battle, "alliances")
+    for a = 1, (try(alliances, "count") or 0) do
+        if a ~= player_alliance then
+            local alliance = try(alliances, "item", a)
+            ai_owners[#ai_owners + 1] = alliance
+            local armies = try(alliance, "armies")
+            for r = 1, (try(armies, "count") or 0) do ai_owners[#ai_owners + 1] = try(armies, "item", r) end
+        end
+    end
+    takeover = true
+    local emptied = 0
+    for obj, s in pairs(script_objects) do
+        s.ai = is_ai_owner(s.owner)
+        if s.ai and getmetatable(obj) and method_table(getmetatable(obj)).clear_all then
+            -- the gated methods would drop these two calls for the AI side
+            takeover = false
+            pcall(function() obj:release_control() end)
+            pcall(function() obj:clear_all() end)
+            takeover = true
+            emptied = emptied + 1
+        end
+    end
+    return emptied
+end
+
+-- ----------------------------------------------------------------------------------------------------------------
 -- control of the AI army
 
 -- Each AI unit gets its own unit controller. They must exist before deployment ends: the game AI then puts its
@@ -359,7 +472,9 @@ end
 
 local function controller(army, unit, addr)
     if controllers[addr] then return controllers[addr] end
+    creating_ours = true
     local uc = try(army, "create_unit_controller")
+    creating_ours = false
     if not uc then return nil end
     local ok, err = pcall(function() uc:add_units(unit) end)
     if not ok then
@@ -371,6 +486,8 @@ local function controller(army, unit, addr)
 end
 
 local function group_ai_units()
+    -- A battle script groups its units when it loads; grouping them first would make its own add_units fail.
+    if has_script_objects() and not takeover then return end
     local n = 0
     each_unit(function(side, r, u, unit, army)
         local addr = address(unit)
@@ -563,10 +680,15 @@ local function on_phase(name)
         player_alliance = try(battle, "local_alliance")
         group_ai_units()
     elseif name == "Deployed" then
+        if has_script_objects() then
+            send_log("historical battle: emptied " .. start_takeover() .. " script controllers of the AI side")
+            group_ai_units()
+        end
         announce()
         battle:register_repeating_timer("rome_ai_tick", TICK_MS)
     elseif name == "Complete" then
         release_all("the battle is over")
+        if dropped > 0 then send_log("dropped " .. dropped .. " calls of the battle script for the AI side") end
         rome_ai_send(json_object({ { "type", "battle_end" } }))
     end
 end
@@ -588,6 +710,20 @@ do -- a decoder that does not work in this Lua is reported at load, before any o
     end
 end
 
+-- Battle scripts report their errors with print: "SCRIPT ERROR:" on one line, the message on the next. Both go to
+-- the server, so a broken historical battle shows why.
+do
+    local real_print = print
+    local after_error = false
+    print = function(...)
+        local line = tostring((...))
+        if after_error or line == "SCRIPT ERROR:" then pcall(send_log, "battle script: " .. line) end
+        after_error = line == "SCRIPT ERROR:"
+        return real_print(...)
+    end
+end
+
+install_script_gates()
 take_over_phase_registration()
 local ok, err = pcall(function()
     battle = empire_battle:new()
