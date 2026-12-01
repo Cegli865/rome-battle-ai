@@ -32,7 +32,7 @@ ABILITY_NAMES = {1: "testudo", 2: "phalanx", 3: "wedge", 5: "flaming ammo", 6: "
 def _cond(u: Unit, lost: int = 0, nearest_foe_m: float = 1e9, stuck: bool = False,
           goal: tuple[float, float] | None = None, velocity: tuple[float, float] | None = None) -> str:
     """Compact condition: '80/80 m90' + only what is notable."""
-    parts = [f"{u.soldiers}/{u.max_soldiers} m{u.morale * 100:.0f}"]
+    parts = [f"{u.soldiers}/{u.max_soldiers} m{u.morale * 100:.0f}" + (f" {u.morale_state}" if u.morale_state else "")]
     if lost > 0:
         under_fire = u.action not in ("melee", "routing") and nearest_foe_m > UNDER_FIRE_NO_ENEMY_WITHIN
         parts.append(f"LOST {lost}" + (" UNDER FIRE" if under_fire else ""))

@@ -57,6 +57,11 @@ class Unit(BaseModel):
     on_field: bool = True  # False: not on the battlefield (reinforcements not arrived yet, or withdrawn)
     action: UnitAction = "idle"
     target: int | None = None  # unit id this unit is engaging, if any
+    # Attila only: the game's unit class (inf_mel, inf_spr, cav_shk, ...), the morale state as the unit card names it
+    # (impetuous, eager, confident, steady, shaken, broken, shattered) and the missile range read from the game.
+    game_class: str | None = None
+    morale_state: str | None = None
+    range_m: float | None = None
 
     model_config = {"populate_by_name": True}
 

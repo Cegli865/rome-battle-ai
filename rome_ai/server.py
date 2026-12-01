@@ -266,6 +266,11 @@ class BattleSession:
         msg.off_field = [u for u in msg.units if not u.on_field and u.soldiers > 0]
         msg.left_field = {u.id for u in msg.off_field if u.id in self.seen_on_field}
         msg.units = [u for u in msg.units if u.on_field or u.soldiers <= 0]
+        from .units_db import GAME_RANGES
+
+        for u in msg.units:
+            if u.range_m:
+                GAME_RANGES[u.name] = u.range_m
         for u in msg.units:  # the commanding character may lead an ordinary unit; it has the rally ability
             if u.rally >= 0:
                 u.category = "general"

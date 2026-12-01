@@ -102,6 +102,18 @@ def _nums(s: str) -> list[str]:
     return [x.strip() for x in s.split(",")]
 
 
+# Missile ranges the hook reads from the game itself (Attila), by unit type; they take precedence over the Rome data.
+GAME_RANGES: dict[str, float] = {}
+
+# Attila unit classes, for unit types that have no Rome data.
+ATTILA_CLASSES = {
+    "inf_mel": "melee infantry", "inf_spr": "spear infantry", "inf_pik": "pike infantry",
+    "inf_mis": "missile infantry", "cav_mel": "melee cavalry", "cav_shk": "shock cavalry",
+    "cav_mis": "missile cavalry", "art_fld": "field artillery", "art_fix": "fixed artillery",
+    "art_siege": "siege artillery",
+}
+
+
 def describe_type(name: str) -> str | None:
     u = database().get(name)
     if u is None:
@@ -159,6 +171,8 @@ def file_spacing(name: str, category: str) -> float:
 
 def missile_range(name: str) -> float | None:
     """Range of the unit type's missile weapon in metres (primary, or secondary for artillery), None if it has none."""
+    if name in GAME_RANGES:
+        return GAME_RANGES[name]
     u = database().get(name)
     if not u:
         return None
@@ -215,7 +229,8 @@ def describe_battle_units(units) -> str:
     siege: set[str] = set()
     for u in units:
         if u.name not in seen:
-            seen[u.name] = describe_type(u.name) or "no data"
+            game_class = getattr(u, "game_class", None)
+            seen[u.name] = describe_type(u.name) or ATTILA_CLASSES.get(game_class, game_class) or "no data"
         if u.category == "siege":
             siege.add(u.name)
         if getattr(u, "run_speed", 0) > 0:
