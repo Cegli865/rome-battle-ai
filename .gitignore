@@ -12,6 +12,8 @@ hook/rome/linux/PROBE
 hook/rome/windows/*.dll
 hook/rome/windows/*.dll.tmp
 hook/rome/windows/probe/
+hook/attila/windows/*.dll
+hook/attila/windows/*.dll.tmp
 
 # battle logs (local, can be attached to issues)
 logs/
