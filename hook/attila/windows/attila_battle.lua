@@ -328,7 +328,7 @@ local function nearest(x, z, ...)
     for i = 1, select("#", ...) do
         local addr = select(i, ...)
         local p = seen_at[addr]
-        local d = p and (p[1] - x) ^ 2 + (p[2] - z) ^ 2 or math.huge
+        local d = p and (p[1] - x) ^ 2 + (p[2] - z) ^ 2 or 1e18 -- not math.huge: it is nil in the game's Lua
         if not best or d < best_d then best, best_d = addr, d end
     end
     return best
