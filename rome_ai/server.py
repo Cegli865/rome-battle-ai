@@ -88,6 +88,7 @@ class BattleSession:
         self.seen_on_field: set[int] = set()  # units that have been on the battlefield in this battle
         self.logged_reflexes: set[tuple[str, str, float]] = set()  # (group, reflex, battle time it fired)
         self.speeds: dict[str, list[float]] = {}  # Attila: unit type -> [walk, run] m/s, the fastest seen
+        self.briefed_types: set[tuple[str, tuple]] = set()  # Attila: (unit type, its ability keys) seen so far
         self.sides_checked = False
 
     def on_battle_start(self, msg: BattleStart) -> None:
@@ -97,6 +98,7 @@ class BattleSession:
         self.seen_on_field = set()
         self.logged_reflexes = set()
         self.speeds = {}
+        self.briefed_types = set()
         self.sides_checked = False  # every battle: the hook's attacker flag is unreliable in sieges
         self.positions.clear()
         msg.game = self.game
@@ -278,6 +280,15 @@ class BattleSession:
             walk, run = self.speeds.get(u.name, (0.0, 0.0))
             u.walk_speed, u.run_speed = u.walk_speed or walk, u.run_speed or run
 
+    def _check_briefing(self, msg: State) -> None:
+        """The briefing with the unit types is built once, but the hook's first state comes before it reads the ability
+        keys sent in answer to battle_start, and a reinforcement can bring a new type: then it is built again."""
+        types = {(u.name, tuple(u.abilities or ())) for u in msg.units}
+        if not types <= self.briefed_types:
+            self.briefed_types |= types
+            if self.start is not None:
+                self.start.briefing = None
+
     async def on_state(self, msg: State) -> None:
         # units not on the battlefield (reinforcements still to come, or withdrawn) stand at a placeholder
         # position: keep them out of everything, the general only gets a list of them
@@ -306,6 +317,7 @@ class BattleSession:
         self._track_stuck(msg)
         if self.game == "attila":
             self._infer_speeds(msg)  # after _track_stuck, which works out the velocities
+            self._check_briefing(msg)
         self.state = msg
         if self.fallback:  # the game's AI is commanding; don't fight it with our orders
             self._show_overlay()
