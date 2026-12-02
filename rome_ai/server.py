@@ -356,6 +356,12 @@ class BattleSession:
         s = self.state
         return s is not None and s.stage in DEPLOYMENT_STAGES and not any(u.action == "melee" for u in s.units)
 
+    def _all_routing(self) -> bool:
+        """Every unit we have left routs: no order reaches a routing unit, so a plan would be a call for nothing."""
+        ai = self.start.ai_alliance
+        ours = [u for u in self.state.units if u.alliance == ai and u.soldiers > 0 and u.action != "dead"]
+        return self.start.new_bridge and bool(ours) and all(u.action == "routing" for u in ours)
+
     def _in_contact(self) -> bool:
         """Any of our units within CONTACT_M of a fighting enemy unit."""
         if self.state is None or self.start is None:
@@ -390,6 +396,7 @@ class BattleSession:
         return None
 
     async def _plan_loop(self) -> None:
+        routed = False
         while True:
             if self.state is None:
                 await asyncio.sleep(0.2)
@@ -397,6 +404,14 @@ class BattleSession:
             if self._deploying():  # deployment: wait for the start of the battle, no model calls
                 await asyncio.sleep(0.5)
                 continue
+            if self._all_routing():  # a unit can rally: then the plans start again
+                if not routed:
+                    log.info("all our units are routing - no plans until one rallies")
+                    self._log_event("all_routing", t=self.state.t)
+                    routed = True
+                await asyncio.sleep(0.5)
+                continue
+            routed = False
             why = self._changed_since_plan()
             if why is None:  # nothing happened: keep the current plan, save a model call
                 self.skipped += 1
