@@ -314,12 +314,22 @@ class BattleSession:
         msg.reflex_status = self.executor.reflexes.status(self.plan, msg)
         msg.plan_since = self.plan_since
         msg.own_paths = {k: list(v) for k, v in self.executor.paths.items()}
+        if self.game == "attila":
+            self._own_charges(msg)
         self._calibrate(msg)
         if orders:
             self._log_event("orders", t=msg.t, orders=[o.model_dump(by_alias=True, exclude_none=True) for o in orders])
             self.writer.write(dump(Orders(orders=orders)))
             await self.writer.drain()
             log.debug("t=%.1f sent %d orders", msg.t, len(orders))
+
+    def _own_charges(self, msg: State) -> None:
+        """The Attila script reports a target only in melee: a unit on its way to one has the target of the attack
+        order we sent it, as Rome's hook reports it."""
+        for u in msg.units:
+            sent = self.executor.last.get(u.id)
+            if u.target is None and u.action in ("moving", "running") and sent and sent[0][0] == "attack":
+                u.target = sent[0][1]
 
     def _calibrate(self, msg: State) -> None:
         """Every ~5 s: remember what the predictions say, and log how well older ones came true."""
