@@ -23,17 +23,16 @@ Towns: the TOWN GRAPH is the game's own street network: places (nodes) joined by
 ## ability_options
 , use_ability (true: units use / switch on their special ability - warcry, druid chant, screeching women, cantabrian circle, flaming ammunition - when it is ready, or only once an enemy is closer than ability_enemy_within_m; false: switch a toggled one off; the unit list shows "ability ready" / "ABILITY ON", the UNIT TYPES list says what each ability does), rally (general's unit: RALLY ability on / off - steadies the morale of nearby units), drop_equipment (units carrying a ram / ladders / a siege tower leave it, to move and fight freely)
 
-## zone_places
- "C1" a river crossing and its exit on your bank, "P" the town square, a   town graph node, or
-
-## reflex_order_options
-, ability (on), rally (on), formation
-
-## bridge_example
- spearmen at a bridge {"event": {"type": "in_zone", "zone": "C1", "at_least": 2}, "order": {"type": "attack"}};
-
 ## withdraw_task
 - withdraw: the units leave the battlefield by the game's own withdraw order (they walk off the map by   themselves and are saved). Use it instead of marching to a map edge.
 
-## reflex_withdraw
-, withdraw
+## note
+Note (required): end every plan with a short note to yourself - your next plans see your last notes, while the earlier reports are not kept. Write what you would want to remember: the idea you are following, what the enemy keeps doing, what worked or failed.
+
+## conditions
+Look-ahead (required in every group): three entries, for 2, 5 and 10 s from now - what you expect the group to face or do by then, and the reflex that answers it (null when nothing needs answering). Extra reflexes not tied to a moment go in the group's reflexes list.
+Conditional orders (the reflexes of a group's look-ahead, or its reflexes list) let you act BEFORE things happen instead of waiting for your next plan: "when <event> happens between <ally_target> and <enemy_target>, the group switches to <order>". The executor checks them twice a second; each fires once, and the group keeps the new order until your next plan. Use the PREDICTED section to set them up: if an enemy is predicted to hit a flank in ~10 s, give the reserve a reflex to charge it as soon as it engages.
+- ally_target / enemy_target: {"kind": "self"} (this group), "any", {"kind": "units", "units": [...]}, or   {"kind": "groups", "groups": [...]} - names from unit_groups (named sets of units of EITHER side that you   define in the plan, a unit may be in several, e.g. "enemy cavalry", "right flank") or of this plan's groups.
+- event: near (within_m, at_least), engaged (an ally of ally_target fights an enemy of enemy_target), routed   (side ally / enemy), in_zone (zone: "C1" a river crossing and its exit on your bank, "P" the town square, a   town graph node, or "x,y,r"; at_least), morale_below (value 0..1), arrived (this group reached its place),   after (seconds since this plan), out_of_ammo, predicted_contact (an enemy of enemy_target is predicted to   reach an ally of ally_target within seconds).
+- order: attack (the enemy that set the event off; attack_type required, attack_from, run), move (target_point, facing_deg),   fall_back (distance_m from that enemy), hold, withdraw, ability (on), rally (on), formation.
+Examples: spearmen at a bridge {"event": {"type": "in_zone", "zone": "C1", "at_least": 2}, "order": {"type": "attack"}}; archers {"enemy_target": {"kind": "groups", "groups": ["enemy cavalry"]}, "event": {"type": "near", "within_m": 80}, "order": {"type": "fall_back", "distance_m": 70}}; a cavalry reserve {"ally_target": {"kind": "groups", "groups": ["centre"]}, "event": {"type": "engaged"}, "order": {"type": "attack", "attack_from": "rear"}}. YOUR REFLEXES in each report shows which fired and which still wait.
