@@ -1,4 +1,4 @@
-"""What the server works out for Attila, whose script sends no speeds, and a target only in melee.
+"""What the server works out for Attila, whose script sends no speeds.
 
 Rome reports them from the game, so its units are left as they come.
 """
@@ -9,9 +9,7 @@ import asyncio
 import unittest
 
 from rome_ai.executor import Executor
-from rome_ai.general import NO_LOOKAHEAD, RuleGeneral
-from rome_ai.plan import GroupOrder, Plan
-from rome_ai.predict import simulate
+from rome_ai.general import RuleGeneral
 from rome_ai.protocol import BattleStart, State, Unit
 from rome_ai.server import BattleSession
 
@@ -43,21 +41,8 @@ class AttilaFacts(unittest.TestCase):
                              unit(20102, 1, 50, 0, name="horse"), unit(10101, 0, 0, 900))
         return msg.units[1].run_speed
 
-    def charge(self) -> State:
-        foe = unit(10101, 0, 0, 0)
-        self.session.plan = Plan(intent="", note="", groups=[GroupOrder(
-            name="g", unit_ids=[20101], task="attack", target_unit=10101, attack_type="melee", lookahead=NO_LOOKAHEAD)])
-        self.session.executor.new_plan(self.session.plan)
-        self.state(10, unit(20101, 1, 0, 60), foe)
-        return self.state(11, unit(20101, 1, 0, 55, action="running"), foe)
-
     def test_speed_of_a_type_from_what_it_did(self):
         self.assertAlmostEqual(self.run_speed_seen(), 6.0)
-
-    def test_target_of_our_charge(self):
-        msg = self.charge()
-        self.assertEqual(msg.units[0].target, 10101)
-        self.assertIn(20101, simulate(msg, self.session.start)[1])
 
 
 class RomeLeftAsReported(AttilaFacts):
@@ -65,6 +50,3 @@ class RomeLeftAsReported(AttilaFacts):
 
     def test_speed_of_a_type_from_what_it_did(self):
         self.assertEqual(self.run_speed_seen(), 0.0)
-
-    def test_target_of_our_charge(self):
-        self.assertIsNone(self.charge().units[0].target)

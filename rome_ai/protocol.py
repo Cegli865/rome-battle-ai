@@ -60,6 +60,7 @@ class Unit(BaseModel):
     charge_speed: float = 0.0  # speed of the last stretch of a charge (the "charge" animation), m/s
     dest: list[float] | None = None  # final move destination in the unit's order queue (whoever gave the order)
     order_run: bool = False  # its current order (move or attack) is at a run
+    order_melee: bool = False  # its current order is a melee attack (Attila only): a missile unit charges in
     game_ai: bool = False  # left to the game's own AI while it uses its siege equipment (our orders are ignored)
     # Attila only. The game's unit class (inf_mel, inf_spr, cav_shk, ...), the morale and fatigue states as the unit
     # card names them (impetuous .. shattered; fresh, active, winded, tired, very tired, exhausted), the missile range

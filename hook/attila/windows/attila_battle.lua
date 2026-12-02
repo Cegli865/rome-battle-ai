@@ -11,6 +11,8 @@
 --   rome_ai_general(army)  the engine address of the army's general's unit, or nil
 --   rome_ai_battle_type()  0 land, 6 siege, 9 minor settlement, 11 naval, or nil
 --   rome_ai_melee(unit)   the engine address of an enemy unit in melee contact with the unit, or nil
+--   rome_ai_attack(unit)  the engine address of the unit its current order attacks and whether the attack is
+--                         ranged, or nil
 --   rome_ai_connected()   whether the server is connected
 --
 -- Things about this Lua that are easy to get wrong:
@@ -336,6 +338,8 @@ local function unit_json(side, army, index, unit, general_addr)
     local active, formation
     if keys then active, formation = rome_ai_ability(unit) end
     local foe = rome_ai_melee(unit)
+    local aim, ranged = rome_ai_attack(unit)
+    local target = foe or aim
     return json_object({
         { "id", id },
         { "alliance", side },
@@ -360,7 +364,8 @@ local function unit_json(side, army, index, unit, general_addr)
         { "ability_active", active and active ~= 0 },
         { "special_formation", formation },
         { "action", action(unit, foe) },
-        { "target", foe and ids[foe] }, -- none in the first state, before the enemy has an id
+        { "target", target and ids[target] }, -- none in the first state, before the enemy has an id
+        { "order_melee", aim and not ranged or nil },
     }), id, category
 end
 

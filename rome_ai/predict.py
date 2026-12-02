@@ -71,9 +71,10 @@ def simulate(state: State, start: BattleStart | None = None, trended: set[int] |
 
     units = [u for u in state.units if u.on_field and u.soldiers > 0 and u.action != "dead"]
     by_id = {u.id: u for u in units}
-    # a missile unit sent to attack stops where it can shoot (unless it charges in: melee is not reported)
+    # a missile unit sent to attack stops where it can shoot, unless its order is a melee attack
     shoots_at = {u.id: missile_range(u.name) for u in units
-                 if missile_range(u.name) and (u.ammo is None or u.ammo > 0) and (u.category != "siege" or u.engines)}
+                 if missile_range(u.name) and (u.ammo is None or u.ammo > 0) and (u.category != "siege" or u.engines)
+                 and not u.order_melee}
     ways: dict[int, list[tuple[float, float]]] = {}
     for u in units:
         if u.target is not None or u.action not in ("moving", "running"):
