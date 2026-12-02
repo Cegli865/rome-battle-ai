@@ -15,6 +15,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import tempfile
 from typing import Protocol
 
@@ -469,7 +470,7 @@ class ClaudeCodeGeneral:
         self.proc_plans += 1
         if start.new_bridge and self.proc_plans >= limit and self.spare is None:
             self.spare = (key, asyncio.create_task(self._spawn(start.game, system)))
-        return self._finish(res, messages)
+        return self._finish(res, messages, start.new_bridge)
 
     async def _read_result(self) -> tuple[dict, list[dict]]:
         """The next result, and the assistant and user messages before it: a rejected answer and its error."""
@@ -489,7 +490,7 @@ class ClaudeCodeGeneral:
             if ev.get("type") == "result":
                 return ev, messages
 
-    def _finish(self, res: dict, messages: list[dict] | None = None) -> Plan:
+    def _finish(self, res: dict, messages: list[dict] | None = None, new_bridge: bool = False) -> Plan:
         total = res.get("total_cost_usd") or 0.0
         cost, self.proc_cost = total - self.proc_cost, total
         self.cost_usd += cost
@@ -518,7 +519,7 @@ class ClaudeCodeGeneral:
         if data is None:  # fall back to JSON in the text result
             text = res.get("result", "")
             data = json.loads(text[text.find("{") : text.rfind("}") + 1])
-        return Plan.model_validate(data)
+        return Plan.model_validate(_with_swallowed_fields(data) if new_bridge else data)
 
     async def _plan_fresh(self, start: BattleStart, message: str) -> Plan:
         """The old way: a new `claude -p` for every plan."""
@@ -544,7 +545,29 @@ class ClaudeCodeGeneral:
         except json.JSONDecodeError:
             raise RuntimeError(f"claude -p: unexpected output {out[:300]!r} {err[:300]!r}")
         self.proc_cost = 0.0
-        return self._finish(res)
+        return self._finish(res, new_bridge=start.new_bridge)
+
+
+# The CLI reads the answer from the model's own tool-call markup. When the model closes a text field with the field's
+# name (</note>) instead of </parameter>, the CLI takes the rest of the call as that text, and the fields after it are
+# lost: unit sets that conditions name, groups to remove.
+_SWALLOWED = re.compile(r'</\w+>\s*<parameter name="(\w+)">')
+
+
+def _with_swallowed_fields(data: dict) -> dict:
+    """data with the fields that a text field swallowed taken out of the text and given their own keys."""
+    for key, value in list(data.items()):
+        parts = _SWALLOWED.split(value) if isinstance(value, str) else [value]
+        if len(parts) == 1:
+            continue
+        data[key] = parts[0]
+        for name, raw in zip(parts[1::2], parts[2::2]):
+            try:
+                data[name] = json.loads(raw)
+            except json.JSONDecodeError:
+                data[name] = raw.strip()
+        log.warning("the answer's %s held the fields %s: taken out", key, parts[1::2])
+    return data
 
 
 async def _end(proc: asyncio.subprocess.Process | None) -> None:
