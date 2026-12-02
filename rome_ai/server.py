@@ -21,6 +21,8 @@ import time
 import traceback
 from pathlib import Path
 
+from pydantic import TypeAdapter
+
 from . import prompts, units_attila
 from .executor import ARRIVED_M, Executor
 from .general import General, make_general
@@ -443,6 +445,7 @@ class BattleSession:
                 from .general import _user_message
 
                 prompt = _user_message(self.start, self.state, self.plan)
+                prompt_state = _full_dump(self.state)
                 plan = await self.general.plan(self.start, self.state, self.plan)
             except Exception as e:  # keep the last plan; the executor keeps acting on it
                 log.warning("general failed: %s", e)
@@ -473,7 +476,7 @@ class BattleSession:
                 if self.start.briefing and self.start.briefing != getattr(self, "_logged_briefing", None):
                     self._logged_briefing = self.start.briefing  # the static part of the report (map, river, town)
                     self._log_event("briefing", text=self.start.briefing)
-                self._log_event("plan", t=self.state.t, prompt=prompt, plan=plan.model_dump(), seconds=round(time.monotonic() - began, 1),
+                self._log_event("plan", t=self.state.t, prompt=prompt, prompt_state=prompt_state, plan=plan.model_dump(), seconds=round(time.monotonic() - began, 1),
                                 why=why, skipped_before=self.skipped, usage=getattr(self.general, "last_usage", None),
                                 stream=getattr(self.general, "last_stream", None))
                 rl = getattr(self.general, "rate_limit", None)
@@ -520,6 +523,14 @@ class BattleSession:
         close = getattr(self.general, "close", None)
         if close is not None:
             asyncio.get_event_loop().create_task(close())
+
+
+def _full_dump(state: State) -> dict:
+    """The state with the fields the server fills in, which its plain dump leaves out, so that the report sent to the
+    general can be built again from the battle log."""
+    extra = {name: TypeAdapter(field.annotation).dump_python(getattr(state, name), mode="json")
+             for name, field in State.model_fields.items() if field.exclude}
+    return {**state.model_dump(mode="json", by_alias=True), **extra}
 
 
 def make_handler(general: General, plan_interval: float):
