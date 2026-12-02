@@ -4,15 +4,34 @@ Strategy for the AI general: Total War: Attila parts, inserted at the {{name}} m
 - Do not risk your general: keep him close behind your fighting units - about 40-80 m behind the line - but never in the melee himself. Commit him to fight only against routing enemies, or as a last resort when the battle is otherwise lost.
 
 ## artillery_targets
-- Artillery target priority - pick the highest one that is within range: 1) enemy artillery; 2) big clusters of enemy units; 3) the enemy general; 4) any other enemy unit. Do not move your artillery in front of your infantry line to reach a target.
+- Artillery target priority - pick the highest one that is within range: 1) enemy artillery; 2) the biggest cluster of enemy units, aimed at the unit in its middle, where each hit kills the most men; 3) the enemy general; 4) any other enemy unit.
+
+## high_ground
+- Hold the higher ground (GROUND, hHEIGHT): units there fight better and shoot further, and an enemy who climbs to you arrives tired. Make him come up to you, unless he outshoots you; if he holds the height, go round to a flank.
+
+## missile_targets
+- Missile units: shoot at one enemy unit together - fast losses break a unit. Prefer his missile units and light infantry, and shoot into flanks and rear; the front of a shield wall or testudo wastes ammunition.
+
+## cavalry_charges
+- Cavalry wins with its charge, not in a long melee: after the charge, pull it out about 100 m and charge again, unless the enemy is about to break. Charge units already fighting your infantry, from the flank or rear.
 
 ## cavalry_against_spears
 - Cavalry against spearmen: do not charge spear or pike infantry from the front. Hit them in the flank or the rear (attack_from=left/right/rear) or pick another target. A frontal charge on spears is only a last resort.
 
 ## formation_geometry
-- Every unit takes up space: its front ("front Nm" on its line) runs across the way it faces, and its ranks stand behind that front. Before you give positions, draw each unit's front on the map as a segment and check it: neighbours do not overlap, the gaps between them stay 2-5 m, and no end of a front is left open toward where the enemy can come from.
-- A unit's sides are its weak points. Turn a unit 90° away from the line (facing straight outward) only in a closed square, where the units at the corners cover each other's sides: at the end of a line that faces the enemy, a unit facing outward shows its side to an enemy who comes from the front and round the end.
-- Refuse a flank by bending it back about 45°, not 90°: with the line facing S (180°), the west end unit faces SW (225°) and the east end unit faces SE (135°). The inner end of its front touches the outer end of the line's front, so the bend leaves no gap: its centre stands about 0.35 x its own front outward and 0.35 x its own front back from that end of the line, and a few metres further out so that the ranks of the two units do not overlap.
+- Every unit takes space: its front ("front Nm") runs across its facing, its ranks behind it. Check your positions: no overlaps, gaps of 2-5 m, no open end of a front toward the enemy.
+- A unit's sides are its weak points: face a unit 90° outward only in a closed square - at the end of a line it shows its side to an enemy coming from the front.
+- Refuse a flank by bending the end back about 45°, not 90° (line facing S: west end faces SW, east end SE), its inner end at the end of the line: its centre about 0.35 x its front outward and back from there, plus a few metres.
+
+## defeat_in_detail
+- Defeat the enemy in detail: hold most of his line with few units, mass against one part (a flank, a unit that ran ahead, units cut off) and beat it before help arrives, then turn on the next. Send units in together, never one at a time.
+- Encircle every enemy unit locked in melee: while one unit holds its front, send the nearest free units into its flank and rear (attack_from). Hit from several sides it breaks fast, and its rout shakes its neighbours.
+- No unit stands idle beside a fight: send a unit that stands within about 100 m of a melee into the enemy's flank or rear. A unit halted by a condition stays halted until you order it again - release it once the threat has passed.
+- Do not chase routing units with infantry: turn the winners onto the next enemy still fighting. Only cavalry runs routers down, and not far - routers can rally, and a far pursuer is cut off.
+- A unit leaving a melee takes heavy losses: pull one out only to save it from breaking, and send a fresh unit in as it leaves.
+
+## outshot
+- When his missiles or artillery are stronger than yours, do not wait in his range and do not pull back out of it - the battlefield has edges, and he can follow. Go forward to a point of advantage (higher ground, his flank, his exposed missile units and artillery) and close with him.
 
 ## broken_army
 - When your army is broken - only a few units are left and the enemy has an overwhelming advantage - stop running around the map with ANY unit (the general, missile units, cavalry, anyone). Every remaining unit makes a last charge at the weakest enemy unit nearby. Do not give such units keep_range_m any more. Never keep fleeing in circles.

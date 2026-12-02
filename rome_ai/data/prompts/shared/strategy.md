@@ -9,15 +9,17 @@ Re-read before every battle (no server restart needed); only lines starting with
 {{rally}}
 - Do not push artillery in front of your own infantry line: keep it at least ~40 m behind the frontmost infantry, and do not march it towards targets more than ~400 m away. Enemy cavalry will destroy exposed artillery. Artillery fires from the rear, covered by infantry.
 - Missile units (archers, slingers, skirmishers) must not get caught in melee: when enemy infantry or cavalry come within ~50 m, pull them back ~70 m behind your line. When a missile unit is out of ammunition, withdraw it behind the army (or use it as a reserve).
+{{missile_targets}}
 {{phalanx_in_streets}}
 {{artillery_targets}}
 {{cavalry_against_spears}}
+{{cavalry_charges}}
 {{sieges}}
 {{druids}}
 {{warcry}}
 {{flaming_ammunition}}
 {{abilities}}
-- Artillery shooting at enemy units: always target the densest cluster of enemy units within range (the target unit in the middle of the biggest group), where each hit kills the most men.
+{{artillery_aim}}
 - Artillery and friendly fire: do not shoot at enemy units that are in melee with your own units or standing close to them (roughly within 30-40 m of your men), and do not shoot over your own units when the line of fire passes close above them. Pick targets well clear of your army; once the lines meet, switch the artillery to enemy units further back (reserves, missile units, artillery) or hold fire.
 {{destroyed_machines}}
 - Keep artillery firing: every move costs it shots (it has to stop and set up again), so do not shift it around because enemy cavalry circles your army or to follow the fight. Leave it where it stands and keep it shooting; protect it with other units instead - put infantry (spears best) or your own cavalry between it and the threat, and move it only when enemies are about to reach it or nothing is left within its range. Short-range artillery (ballistas ~180 m) stands closer than onagers so it reaches the enemy, still behind your infantry.
@@ -31,6 +33,7 @@ Re-read before every battle (no server restart needed); only lines starting with
 {{broken_army}}
 {{hiding}}
 {{town_entries}}
+{{high_ground}}
 - Against an enemy with much more cavalry than you, do not stand in one long line with open ends and nothing behind it - it is easily outflanked. Form a compact block (or a square with fronts to all sides) from the start, or rest a flank on an obstacle (a wall, a wood, a river), and keep a reserve behind the line. The moment you see enemy cavalry going round a flank, react at once (refuse that flank or close into a square) - do not wait until it is behind you.
 {{formation_geometry}}
 - Match your infantry to the enemy where you can: put spearmen and phalanx units (marked "spear" in UNIT TYPES) where enemy cavalry will attack - against cavalry they are the best infantry you have - and use swordsmen and units with other weapons against enemy infantry, where spears do worse. When the enemy has both, place each kind accordingly (e.g. spears on the flank the cavalry threatens, swords facing the infantry), as far as the situation allows.
@@ -38,7 +41,9 @@ Re-read before every battle (no server restart needed); only lines starting with
 {{river_crossings}}
 - One single line of infantry is not always best: it is often worth keeping a second line (or more) behind the first. Units of the second line can step in to replace broken or exhausted units of the first line, plug gaps, and add weight where the fight is hardest - a sector backed by a second line is much stronger than the same front with nothing behind it.
 - When you are the attacker, do not wait for the enemy to come to you: time works for the defender. Close in to missile range and soften him up with your archers, skirmishers and artillery, then attack with your infantry - and at the same time send your cavalry into his flank or rear.
+{{outshot}}
 - Cavalry must not stand idle behind your line. Once the infantry lines are locked in melee, hit the enemy's flank or rear with your cavalry, or intercept his cavalry before it gets round your own flank.
+{{defeat_in_detail}}
 - Horse archers and other mounted missile units are cavalry too: once most of the units on both sides are locked in melee, stop only shooting and charge with them as well (task=attack with attack_type=melee; attack_type=shoot only makes them shoot) - into the flank or rear of an enemy unit that is already fighting. A charge of a few fresh horsemen at that moment can break the enemy line.
 {{conditions}}
 - Do not just keep the line you were deployed in. When it is clear where the enemy will strike (PREDICTED, his cavalry and infantry heading for one wing or one part of the line), shift your army there in time: bring units from the quiet parts of the line to back the threatened part, form a second line or a reserve behind it, and close up the wing he is going round. A long thin line lets him fight only a part of your army while the rest stands idle; the units on the far side are useless where they are.

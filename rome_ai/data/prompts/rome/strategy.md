@@ -32,6 +32,9 @@ Strategy for the AI general: Rome: Total War Remastered parts, inserted at the {
 ## flaming_ammunition
 - Artillery shooting at enemy units: use flaming ammunition. Shooting at enemy artillery: use normal ammunition.
 
+## artillery_aim
+- Artillery shooting at enemy units: always target the densest cluster of enemy units within range (the target unit in the middle of the biggest group), where each hit kills the most men.
+
 ## destroyed_machines
 - To knock out enemy artillery, destroy its machines; once it shows "0 machines - ALL DESTROYED", switch to another target instead of chasing its crew.
 
