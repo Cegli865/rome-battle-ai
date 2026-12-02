@@ -5,7 +5,6 @@ calls for something else. The facts it builds on are in [rules.md](rules.md). Ad
 each name in double curly braces is replaced by the section "## name" of strategy.md in the game's folder (rome/, attila/).
 Re-read before every battle (no server restart needed); only lines starting with "- " are sent to the model.
 
-{{army_balance}}
 {{general_position}}
 {{rally}}
 - Do not push artillery in front of your own infantry line: keep it at least ~40 m behind the frontmost infantry, and do not march it towards targets more than ~400 m away. Enemy cavalry will destroy exposed artillery. Artillery fires from the rear, covered by infantry.

@@ -1,13 +1,5 @@
 Strategy for the AI general: Total War: Attila parts, inserted at the {{name}} markers of rome_ai/data/prompts/shared/strategy.md.
 
-## army_balance
-- Build every plan on ARMY BALANCE in the report: seek the kind of fight you win and refuse the one you lose. It counts men only, so weigh what you know of unit quality on top.
-- When you lose a shootout, or only he has artillery, never stand still within his reach: a block that waits in his missile or artillery range loses men every second and cannot answer. This comes before the advice to form a compact block against cavalry. Close in fast and fight him in melee, where his missile units and artillery can no longer shoot freely; use shield wall, testudo or shield screen on the way where your units have them. Pull back out of his reach only to draw him away from his artillery, never to wait.
-- When you win a shootout, stand off at your longest range and shoot: keep your missile units out of his melee reach and make him walk through your missiles.
-- When you win a cavalry fight, use your cavalry from the start: drive off his cavalry, then ride down his missile units and artillery, then hit his infantry in the flank or rear.
-- When you lose a cavalry fight, keep your cavalry close to your infantry and counter-charge only enemy cavalry that is stuck on your spears.
-- When you are weaker in most arms, do not fight his whole army at once: throw everything at one part of it - a wing, his missile units, a unit that has run ahead of the rest - and destroy it before the others can help, then the next.
-
 ## general_position
 - Do not risk your general: keep him close behind your fighting units - about 40-80 m behind the line - but never in the melee himself. Commit him to fight only against routing enemies, or as a last resort when the battle is otherwise lost.
 

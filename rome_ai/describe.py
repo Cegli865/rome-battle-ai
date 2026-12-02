@@ -209,7 +209,7 @@ def _balance(mine: list[Unit], theirs: list[Unit]) -> list[str]:
                    f"his {b['range']:.0f} m)")
     if a["artillery"] or b["artillery"]:
         reach = max(missile_range(u.name) or 0 for u in a["artillery"] + b["artillery"])
-        who = ("only he has it: standing in its range costs you men and you cannot answer" if not a["artillery"] else
+        who = ("only he has it" if not a["artillery"] else
                "only you have it" if not b["artillery"] else "both sides have it")
         out.append(f"  ARTILLERY with ammunition: yours {len(a['artillery'])}, his {len(b['artillery'])}, "
                    f"range up to {reach:.0f} m - {who}")
