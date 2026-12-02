@@ -9,6 +9,11 @@ Strategy for the AI general: Total War: Attila parts, inserted at the {{name}} m
 ## cavalry_against_spears
 - Cavalry against spearmen: do not charge spear or pike infantry from the front. Hit them in the flank or the rear (attack_from=left/right/rear) or pick another target. A frontal charge on spears is only a last resort.
 
+## formation_geometry
+- Every unit takes up space: its front ("front Nm" on its line) runs across the way it faces, and its ranks stand behind that front. Before you give positions, draw each unit's front on the map as a segment and check it: neighbours do not overlap, the gaps between them stay 2-5 m, and no end of a front is left open toward where the enemy can come from.
+- A unit's sides are its weak points. Turn a unit 90° away from the line (facing straight outward) only in a closed square, where the units at the corners cover each other's sides: at the end of a line that faces the enemy, a unit facing outward shows its side to an enemy who comes from the front and round the end.
+- Refuse a flank by bending it back about 45°, not 90°: with the line facing S (180°), the west end unit faces SW (225°) and the east end unit faces SE (135°). The inner end of its front touches the outer end of the line's front, so the bend leaves no gap: its centre stands about 0.35 x its own front outward and 0.35 x its own front back from that end of the line, and a few metres further out so that the ranks of the two units do not overlap.
+
 ## broken_army
 - When your army is broken - only a few units are left and the enemy has an overwhelming advantage - stop running around the map with ANY unit (the general, missile units, cavalry, anyone). Every remaining unit makes a last charge at the weakest enemy unit nearby. Do not give such units keep_range_m any more. Never keep fleeing in circles.
 
