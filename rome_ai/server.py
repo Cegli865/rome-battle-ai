@@ -434,6 +434,11 @@ class BattleSession:
                 return f"#{u.id} lost men"
             if (u.action in ("routing", "melee", "dead")) != (o.action in ("routing", "melee", "dead")) or (u.action == "routing") != (o.action == "routing"):
                 return f"#{u.id} {o.action} -> {u.action}"
+            if self.start.new_bridge and u.alliance == self.start.ai_alliance:
+                # our units march on the general's own orders: only the end of a march is news to him
+                if o.action in ("moving", "running") and u.action == "idle":
+                    return f"#{u.id} arrived"
+                continue
             if ((u.x - o.x) ** 2 + (u.y - o.y) ** 2) ** 0.5 > QUIET_MOVE_M:
                 return f"#{u.id} moved"
         return None
