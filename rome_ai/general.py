@@ -187,9 +187,10 @@ def _user_message(start: BattleStart, state: State, previous: Plan | None) -> st
     msg += _artillery_reminder(start, state, previous)
     ask = ("Give the changes to your orders (only the groups that change)." if start.new_bridge and previous is not None
            else "Give the updated plan.")
+    one, field = ("condition", "conditions") if start.new_bridge else ("reflex", "reflexes")
     msg += (f"\n\n{ask} Every group that will face a threat PREDICTED above must get at least "
-            "one reflex (the reflexes field of the group) to answer it the moment it happens."
-            if "NO REFLEX IS WAITING" in msg else f"\n\n{ask}")
+            f"one {one} (the {field} field of the group) to answer it the moment it happens."
+            if "IS WAITING for the threats PREDICTED" in msg else f"\n\n{ask}")
     return msg
 
 

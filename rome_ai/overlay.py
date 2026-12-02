@@ -73,7 +73,7 @@ def overlay_text(session) -> dict:
 
 
 def _group(group, reflex_status: list[str]) -> list[str]:
-    fields = group.model_dump(exclude_defaults=True, exclude={"name", "unit_ids", "lookahead", "reflexes"})
+    fields = group.model_dump(exclude_defaults=True, exclude={"name", "unit_ids", "lookahead", "reflexes", "conditions"})
     task = fields.pop("task")
     for key, word in (("target_point", " to "), ("target_unit", " #"), ("target_building", " ")):
         if key in fields:
@@ -81,8 +81,8 @@ def _group(group, reflex_status: list[str]) -> list[str]:
     head = _order(task, fields.pop("run", False), fields.pop("facing_deg", None))
     parts = ["\n".join([f"GROUP '{group.name}': {head}", *_table(fields)]),
              "EXPECTS\n" + "\n".join(f"  {a.in_s:>2} s  {a.expect}" for a in group.lookahead)]
-    prefix = f"  '{group.name}' reflex "
-    reflexes = [line[len(prefix):] for line in reflex_status if line.startswith(prefix)]
+    prefixes = [f"  '{group.name}' {kind} " for kind in ("reflex", "condition")]
+    reflexes = [line[len(p):] for line in reflex_status for p in prefixes if line.startswith(p)]
     if reflexes:
         parts.append("REFLEXES\n" + "\n".join("  " + line for line in reflexes))
     return parts

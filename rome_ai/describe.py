@@ -501,8 +501,9 @@ def describe(start: BattleStart, state: State, terrain=None, static: bool = True
     lines += state.reflex_status
     threat = any(w in line for line in pred for w in ("FLANK", "REAR", "BEHIND YOUR LINE"))
     if threat and not any("waiting for" in line for line in state.reflex_status):
-        lines.append("NO REFLEX IS WAITING for the threats PREDICTED above: without one, your army answers them only "
-                     "in your next plan, seconds too late. Give the groups that should answer them reflexes now "
+        one, many = ("CONDITION", "conditions") if start.new_bridge else ("REFLEX", "reflexes")
+        lines.append(f"NO {one} IS WAITING for the threats PREDICTED above: without one, your army answers them only "
+                     f"in your next plan, seconds too late. Give the groups that should answer them {many} now "
                      "(e.g. a reserve that attacks the enemy who engages your line, units that turn or fall back "
                      "when enemy cavalry comes near).")
     from . import town_graph

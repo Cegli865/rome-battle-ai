@@ -21,4 +21,4 @@ group that breaks one.
 {{hiding}}
 {{every_unit}}
 - Hard rule for the general: whenever any enemy unit is within 200 m of the general, every order you give the general's unit has run=true - no exceptions, even for a short move inside your own formation. A walking general is caught by enemy cavalry.
-- Hard rule for every plan: every group - also a group of a single unit - gets its look-ahead (lookahead) for 2, 5 and 10 seconds: for each, what you expect that group to face or do by then (from the PREDICTED section and your own reading of the battle), and the reflex that answers it the moment it happens, or null when nothing needs answering. Your next plan comes only every few seconds; the look-ahead is how your army reacts in between.
+{{lookahead}}

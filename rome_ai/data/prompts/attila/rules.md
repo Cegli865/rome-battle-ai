@@ -18,3 +18,6 @@ Game rules for the AI general: Total War: Attila parts, inserted at the {{name}}
 
 ## every_unit
 - Leave no unit without an order. A unit in no group stands still and does nothing; the report lists such units.
+
+## lookahead
+- Hard rule for every plan: every group - also a group of a single unit - gets its look-ahead (lookahead) for 2, 5 and 10 seconds: for each, what you expect that group to face or do by then (from the PREDICTED section and your own reading of the battle), and the condition that answers it the moment it happens, or null when nothing needs answering. Your next plan comes only every few seconds; the look-ahead is how your army reacts in between.

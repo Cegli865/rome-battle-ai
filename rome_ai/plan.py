@@ -9,7 +9,9 @@ from __future__ import annotations
 import logging
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+import copy
+
+from pydantic import BaseModel, ConfigDict, Field, create_model, model_validator
 
 log = logging.getLogger(__name__)
 
@@ -110,6 +112,33 @@ class Reflex(BaseModel):
     order: ReflexOrder
 
 
+class Condition(BaseModel):
+    """When the event happens, the group switches to the order in then and keeps it until you change the group's
+    order. A condition stays armed over later plans until it fires; each fires once."""
+
+    event: ReflexEvent
+    within_m: float | None = Field(default=None, description="near: how close")
+    at_least: int | None = Field(default=None, description="near / in_zone: how many enemies (default 1)")
+    zone: str | None = Field(default=None, description="in_zone: a circle 'x,y,r' in metres")
+    side: Literal["ally", "enemy"] | None = Field(default=None, description="routed: whose unit")
+    value: float | None = Field(default=None, description="morale_below: 0..1")
+    seconds: float | None = Field(default=None, description="after / predicted_contact")
+    watch: list[str] | None = Field(default=None, description="Names of your groups or unit_groups whose units are "
+                                                              "watched; omitted = this group")
+    enemies: list[str] | None = Field(default=None, description="Names of unit_groups of the enemy units watched; "
+                                                                "omitted = any enemy")
+    then: ConditionOrder = Field(description="The order the group switches to: the fields of a group's order. An "
+                                             "attack without target_unit goes for the enemy that set the event off")
+
+    def parts(self) -> tuple[Target, Target, Event]:
+        """The watched units of each side and the event, in the form of a reflex's."""
+        ally = Target(kind="groups", groups=self.watch) if self.watch else Target(kind="self")
+        enemy = Target(kind="groups", groups=self.enemies) if self.enemies else Target(kind="any")
+        event = Event(type=self.event, within_m=self.within_m, at_least=self.at_least, zone=self.zone,
+                      side=self.side, value=self.value, seconds=self.seconds)
+        return ally, enemy, event
+
+
 class Lookahead(BaseModel):
     """One step of a group's look ahead: what you expect by then, and the reflex that answers it (or none)."""
 
@@ -118,6 +147,8 @@ class Lookahead(BaseModel):
                                     "(e.g. 'enemy cavalry #10007 reaches our right flank', 'nothing new')")
     reflex: Reflex | None = Field(default=None, description="the conditional order that answers it the moment it "
                                                             "happens; null when nothing needs answering")
+    condition: Condition | None = Field(default=None, description="the condition that answers it the moment it "
+                                                                  "happens; null when nothing needs answering")
 
 
 class UnitGroup(BaseModel):
@@ -219,6 +250,10 @@ class GroupOrder(BaseModel):
         default=None, description="Conditional orders: if the event happens before your next plan, the group "
                                   "switches to the order at once (e.g. charge the enemy that reaches the bridge "
                                   "exit, fall back when cavalry comes within 80 m)")
+    conditions: list[Condition] | None = Field(
+        default=None, description="Conditions not tied to a moment of the look-ahead: when the event happens, the "
+                                  "group switches to the order in then (e.g. charge the enemy that engages the "
+                                  "centre, pull back when cavalry comes within 80 m)")
 
 
     @model_validator(mode="after")
@@ -227,6 +262,19 @@ class GroupOrder(BaseModel):
             log.warning("group %r: attack without attack_type: shooting if it can, else hand to hand", self.name)
             self.attack_type = "shoot"
         return self
+
+# A condition's order: what a group's order can say about the task, without the group itself. Not GroupOrder: structured
+# outputs take no recursive schema.
+CONDITION_ORDER_FIELDS = ("task", "target_point", "shape", "spacing_m", "positions", "facing_deg", "ranks", "waypoints",
+                          "target_unit", "attack_from", "on_target_lost", "engage_within_m", "keep_range_m", "run",
+                          "attack_type", "fire_at_will", "use_ability", "ability", "ability_enemy_within_m")
+ConditionOrder = create_model(
+    "ConditionOrder", __config__=ConfigDict(json_schema_extra=_require_attack_type),
+    **{n: (f.annotation, copy.copy(f)) for n, f in GroupOrder.model_fields.items() if n in CONDITION_ORDER_FIELDS})
+Condition.model_rebuild()
+Lookahead.model_rebuild()
+GroupOrder.model_rebuild()
+
 
 class RouteRequest(BaseModel):
     from_node: str = Field(description="TOWN GRAPH node to start from: a gate G.., a breach W.. or any street node")
@@ -290,26 +338,31 @@ def _without(g: GroupOrder, ids: set[int]) -> GroupOrder:
 ROME_ONLY_FIELDS = {
     "Plan": ["route_requests"],
     "GroupOrder": ["path", "target_building", "formation", "charge_without_phalanx", "skirmish", "rally",
-                   "drop_equipment"],
-    "ReflexOrder": ["charge_without_phalanx", "formation"],
+                   "drop_equipment", "reflexes"],
+    "Lookahead": ["reflex"],
 }
 ROME_ONLY_VALUES = {("GroupOrder", "task"): ["attack_building", "withdraw"],
-                    ("ReflexOrder", "type"): ["withdraw", "rally", "formation"]}
-# Attila names each ability by its key, as a unit can have several, and answers with changes only (apply_patch).
-ATTILA_ONLY_FIELDS = {"Plan": ["remove_groups"], "GroupOrder": ["ability"], "ReflexOrder": ["ability"]}
+                    ("ConditionOrder", "task"): ["attack_building", "withdraw"]}
+ROME_ONLY_MODELS = ["RouteRequest", "Reflex", "ReflexOrder", "Target", "Event"]
+# Attila names each ability by its key, as a unit can have several, answers with changes only (apply_patch), and gives
+# its conditional orders as conditions.
+ATTILA_ONLY_FIELDS = {"Plan": ["remove_groups"], "GroupOrder": ["ability", "conditions"], "ReflexOrder": ["ability"],
+                      "Lookahead": ["condition"]}
+ATTILA_ONLY_MODELS = ["Condition", "ConditionOrder"]
 ATTILA_DESCRIPTIONS = {
     ("Plan", "groups"): "Only the groups whose orders you change or add. A group with the name of a group in force "
                         "replaces it; a unit you put in a group leaves its old group. Groups you leave out keep their "
-                        "orders, reflexes and progress",
-    ("Plan", "unit_groups"): "Optional named sets of units of either side, for reflex targets (e.g. 'enemy cavalry', "
-                             "'right flank'); a unit can be in several. Kept until you give a set of the same name",
+                        "orders, conditions and progress",
+    ("Plan", "unit_groups"): "Optional named sets of units of either side, for the watch and enemies of conditions "
+                             "(e.g. 'enemy cavalry', 'right flank'); a unit can be in several. Kept until you give a "
+                             "set of the same name",
     ("GroupOrder", "use_ability"): "true: units of the group switch on the ability named in ability, as soon as it is "
                                    "ready; false: switch a formation off (timed abilities run out by themselves)",
     ("GroupOrder", "ability_enemy_within_m"): "With use_ability=true: use it only once the nearest enemy is closer "
                                               "than this (e.g. 40 for frenzy just before the charge); omitted = as "
                                               "soon as it is ready",
-    ("ReflexOrder", "on"): "ability: on (default) or off",
 }
+ATTILA_DESCRIPTIONS |= {("ConditionOrder", f): t for (m, f), t in ATTILA_DESCRIPTIONS.items() if m == "GroupOrder"}
 
 
 def _drop_fields(schema: dict, fields: dict[str, list[str]]) -> None:
@@ -324,6 +377,8 @@ def plan_schema(game: str) -> dict:
     schema = Plan.model_json_schema()
     if game != "attila":
         _drop_fields(schema, ATTILA_ONLY_FIELDS)
+        for name in ATTILA_ONLY_MODELS:
+            del schema["$defs"][name]
         return schema
     _drop_fields(schema, ROME_ONLY_FIELDS)
     for (model, field), text in ATTILA_DESCRIPTIONS.items():
@@ -331,5 +386,6 @@ def plan_schema(game: str) -> dict:
     for (model, field), values in ROME_ONLY_VALUES.items():
         prop = schema["$defs"][model]["properties"][field]
         prop["enum"] = [v for v in prop["enum"] if v not in values]
-    del schema["$defs"]["RouteRequest"]
+    for name in ROME_ONLY_MODELS:
+        del schema["$defs"][name]
     return schema
