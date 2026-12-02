@@ -240,30 +240,44 @@ class ClaudeGeneral:
     def __init__(self, model: str = "claude-opus-5-5", effort: str = "low") -> None:
         import anthropic
 
-        self.client = anthropic.AsyncAnthropic()
+        # A stalled call must end, so that the fallback to the game's AI can start: the SDK would wait 10 minutes and
+        # try twice more. A plan older than a minute is out of date, and the plan loop asks again on its next cycle.
+        self.client = anthropic.AsyncAnthropic(timeout=60.0, max_retries=0)
         self.model = model
         # Battles run in real time: low effort keeps latency down. Raise it
         # (or pause the game while thinking) if the plans are too naive.
         self.effort = effort
 
     async def plan(self, start: BattleStart, state: State, previous: Plan | None, message: str) -> Plan:
-        response = await self.client.beta.messages.parse(
+        request = dict(
             model=self.model,
             max_tokens=16000,
-            system=system_prompt(self.system, self.rules, start.briefing, self.strategy),
+            # the same for the whole battle, and plans come less than the cache's 5 minutes apart
+            system=[{"type": "text", "text": system_prompt(self.system, self.rules, start.briefing, self.strategy),
+                     "cache_control": {"type": "ephemeral"}}],
             messages=[{"role": "user", "content": message}],
-            output_format=Plan,
-            output_config={"effort": self.effort},
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
         )
-        if response.stop_reason == "refusal" or response.parsed_output is None:
+        if start.new_bridge:  # the game's own schema: Plan would offer Rome's options
+            import anthropic
+
+            schema = anthropic.transform_schema(plan_schema(start.game))
+            response = await self.client.beta.messages.create(
+                **request, output_config={"effort": self.effort, "format": {"type": "json_schema", "schema": schema}})
+            text = next((b.text for b in response.content if b.type == "text"), None)
+            plan = Plan.model_validate_json(text) if text is not None and response.stop_reason != "refusal" else None
+        else:
+            response = await self.client.beta.messages.parse(**request, output_format=Plan,
+                                                             output_config={"effort": self.effort})
+            plan = response.parsed_output if response.stop_reason != "refusal" else None
+        if plan is None:
             raise RuntimeError(f"no plan (stop_reason={response.stop_reason})")
         u = response.usage
         self.last_usage = {"input": u.input_tokens, "cache_read": getattr(u, "cache_read_input_tokens", 0) or 0,
                            "cache_write": getattr(u, "cache_creation_input_tokens", 0) or 0,
                            "output": u.output_tokens}
-        return response.parsed_output
+        return plan
 
 
 def _find_claude_cli() -> str:
