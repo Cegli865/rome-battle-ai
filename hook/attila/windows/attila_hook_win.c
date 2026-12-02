@@ -85,12 +85,15 @@ static const uint32_t BATTLE_ENV_CTOR_SITES[] = {0x2d21adu, 0x30af0cu};
 #define MELEE_MAX 64
 #define MELEE_RETURNED 16 /* Lua guarantees a C function only 20 free stack slots */
 
-/* The copy of the unit's current order. The player's orders and the script's attack_unit fill it alike, the moment the
- * order is given, so it shows a charge before contact. */
+/* The copy of the unit's current order. The player's orders and the script's orders fill it alike, the moment the
+ * order is given, so it shows a charge or a march before it ends. A double-click turns a walk into a run about a
+ * second after the order: the run flags are read with every state. */
 #define OFF_UNIT_ORDER_VTABLE 0x194cu    /* the order's vtable */
 #define RVA_ATTACK_ORDER_VTABLE 0x1b0e6b4u
-#define OFF_UNIT_ORDER_TARGET 0x1964u    /* attack: the target's engine unit */
-#define OFF_UNIT_ORDER_RANGED 0x1970u    /* attack, u8: 1 for a ranged attack, 0 for melee */
+#define RVA_MOVE_ORDER_VTABLE 0x1b0e6c8u
+#define OFF_UNIT_ORDER_GOAL 0x1964u      /* attack: the target's engine unit; move: the destination's x, y, z (f32) */
+#define OFF_UNIT_ORDER_ATTACK 0x1970u    /* attack, u8 each: +0 is 1 for a ranged attack, +1 is 1 at a run */
+#define OFF_UNIT_ORDER_MOVE_RUN 0x1998u  /* move, u8: 1 at a run */
 
 /* The battle object: *( *(global) + 0x324 ), the object the Lua battle methods use. */
 #define RVA_BATTLE_GLOBAL 0x1f49e0cu
@@ -342,18 +345,32 @@ static int __cdecl l_melee(void *L) {
 }
 
 /* rome_ai_attack(unit): the engine address of the enemy unit that the unit's current order attacks, as rome_ai_morale
- * gives it, and whether the attack is ranged; nothing when the current order is not an attack. */
+ * gives it, whether the attack is ranged and whether it is at a run; nothing when the current order is not an attack. */
 static int __cdecl l_attack(void *L) {
     const uint8_t *unit = engine_object(L);
-    if (!unit || !readable(unit + OFF_UNIT_ORDER_VTABLE, OFF_UNIT_ORDER_RANGED + 1 - OFF_UNIT_ORDER_VTABLE)) return 0;
+    if (!unit || !readable(unit + OFF_UNIT_ORDER_VTABLE, OFF_UNIT_ORDER_ATTACK + 2 - OFF_UNIT_ORDER_VTABLE)) return 0;
     if (*(const uint32_t *)(unit + OFF_UNIT_ORDER_VTABLE) != g_base + RVA_ATTACK_ORDER_VTABLE) return 0;
-    uintptr_t foe = *(const uint32_t *)(unit + OFF_UNIT_ORDER_TARGET);
+    uintptr_t foe = *(const uint32_t *)(unit + OFF_UNIT_ORDER_GOAL);
     if (!foe) return 0;
     char addr[16];
     int k = snprintf(addr, sizeof addr, "%08lx", (unsigned long)foe);
     lua_pushlstring(L, addr, (size_t)k);
-    ((pushboolean_fn)at(RVA_PUSHBOOLEAN))(L, unit[OFF_UNIT_ORDER_RANGED] != 0);
-    return 2;
+    ((pushboolean_fn)at(RVA_PUSHBOOLEAN))(L, unit[OFF_UNIT_ORDER_ATTACK] != 0);
+    ((pushboolean_fn)at(RVA_PUSHBOOLEAN))(L, unit[OFF_UNIT_ORDER_ATTACK + 1] != 0);
+    return 3;
+}
+
+/* rome_ai_move(unit): the x and z of the destination of the unit's current order, and whether the move is at a run;
+ * nothing when the current order is not a move. */
+static int __cdecl l_move(void *L) {
+    const uint8_t *unit = engine_object(L);
+    if (!unit || !readable(unit + OFF_UNIT_ORDER_VTABLE, OFF_UNIT_ORDER_MOVE_RUN + 1 - OFF_UNIT_ORDER_VTABLE)) return 0;
+    if (*(const uint32_t *)(unit + OFF_UNIT_ORDER_VTABLE) != g_base + RVA_MOVE_ORDER_VTABLE) return 0;
+    const float *dest = (const float *)(unit + OFF_UNIT_ORDER_GOAL);
+    lua_pushnumber(L, dest[0]);
+    lua_pushnumber(L, dest[2]);
+    ((pushboolean_fn)at(RVA_PUSHBOOLEAN))(L, unit[OFF_UNIT_ORDER_MOVE_RUN] != 0);
+    return 3;
 }
 
 /* rome_ai_strength(alliance): the alliance's remaining strength (see OFF_ALLIANCE_STRENGTH), or nothing. */
@@ -394,6 +411,7 @@ static void run_battle_script(void *L) {
     set_global_fn(L, "rome_ai_ability", l_ability);
     set_global_fn(L, "rome_ai_melee", l_melee);
     set_global_fn(L, "rome_ai_attack", l_attack);
+    set_global_fn(L, "rome_ai_move", l_move);
     char chunk[MAX_PATH + 256];
     int n = snprintf(chunk, sizeof chunk,
                      "local ok, err = pcall(dofile, [==[%s\\attila_battle.lua]==])\n"
