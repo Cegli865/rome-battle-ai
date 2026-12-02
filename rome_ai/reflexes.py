@@ -30,11 +30,15 @@ class ReflexEngine:
         self.start = start
         self.new_plan(Plan(intent="", note="", groups=[]))
 
-    def new_plan(self, plan: Plan) -> None:
+    def new_plan(self, plan: Plan, kept: set[str] = frozenset()) -> None:
+        """kept: groups whose order did not change; they keep their fired reflexes and the orders those gave."""
         self.plan = plan
         self.plan_t: float | None = None  # battle time of the first tick of this plan
-        self.fired: dict[tuple[str, str], tuple[float, int | None, str]] = {}  # (group, label) -> (t, enemy, why)
-        self.overrides: dict[str, GroupOrder] = {}  # group name -> the order it carries out now
+        # (group, label) -> (t, enemy, why)
+        self.fired: dict[tuple[str, str], tuple[float, int | None, str]] = (
+            {k: v for k, v in self.fired.items() if k[0] in kept} if kept else {})
+        # group name -> the order it carries out now
+        self.overrides: dict[str, GroupOrder] = {k: v for k, v in self.overrides.items() if k in kept} if kept else {}
         self.named: dict[str, set[int]] = {}
         for g in plan.groups:
             self.named.setdefault(g.name, set()).update(g.unit_ids)

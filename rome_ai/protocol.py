@@ -92,6 +92,11 @@ class MapInfo(BaseModel):
     plaza: list[float] | None = None  # town square [x, y, size_m] read from the game (BATTLE_LOCATION)
 
 
+# Games whose battles run the reworked bridge. Rome keeps the old one until it can be tested in the game; the
+# Rome expected files guard that.
+NEW_BRIDGE_GAMES = {"attila"}
+
+
 class Hello(BaseModel):
     type: Literal["hello"] = "hello"
     version: int = PROTOCOL_VERSION
@@ -127,6 +132,10 @@ class BattleStart(BaseModel):
     # town graph node of a gate / wall section -> "siege tower #id" etc.: where our own siege equipment went
     siege_targets: dict = Field(default_factory=dict, exclude=True)  # town_graph.TownGraph, built for the briefing
     routes_from: tuple | None = Field(default=None, exclude=True)  # where the army stood when routes were built
+
+    @property
+    def new_bridge(self) -> bool:
+        return self.game in NEW_BRIDGE_GAMES
 
 
 class State(BaseModel):

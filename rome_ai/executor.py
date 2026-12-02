@@ -47,6 +47,11 @@ FLANK_STANDOFF_M = 45.0  # attack_from: point this far from the target on the ch
 FLANK_REACHED_M = 20.0
 
 
+def _order_key(g: GroupOrder) -> dict:
+    # the look-ahead's forecast text changes with every plan, and it orders nothing
+    return g.model_dump(exclude={"lookahead": {"__all__": {"expect"}}})
+
+
 def _bearing(dx: float, dy: float) -> float:
     return (math.degrees(math.atan2(dx, dy)) + 360) % 360
 
@@ -70,14 +75,28 @@ class Executor:
         self.new_plan(Plan(intent="", note="", groups=[]))
 
     def new_plan(self, plan: Plan) -> None:
-        self.slots: dict[int, tuple[float, float]] = {}  # unit -> final position in its group's shape
-        self.facings: dict[int, float] = {}  # unit -> its own facing from the plan's positions
-        self.paths: dict[int, list[tuple[float, float]]] = {}  # unit -> remaining waypoints (incl. its final slot)
-        self.final_sent: set[int] = set()  # units that got the order for their final slot in this plan
-        self.targets: dict[int, int] = {}  # unit -> enemy it attacks (may differ from the plan's after on_target_lost)
-        self.flanked: set[int] = set()  # units that reached their attack_from side and now charge
-        self.homes: dict[int, tuple[float, float]] = {}  # halt + engage_within_m: where the unit stood
-        self.reflexes.new_plan(plan)
+        kept = self._unchanged_groups(plan)
+        if kept:
+            keep = {i for g in plan.groups if g.name in kept for i in g.unit_ids}
+            self._forget(set().union(self.slots, self.facings, self.paths, self.final_sent, self.targets,
+                                     self.flanked, self.homes) - keep)
+        else:
+            self.slots: dict[int, tuple[float, float]] = {}  # unit -> final position in its group's shape
+            self.facings: dict[int, float] = {}  # unit -> its own facing from the plan's positions
+            self.paths: dict[int, list[tuple[float, float]]] = {}  # unit -> remaining waypoints (incl. its final slot)
+            self.final_sent: set[int] = set()  # units that got the order for their final slot in this plan
+            self.targets: dict[int, int] = {}  # unit -> enemy it attacks (may differ from the plan's after on_target_lost)
+            self.flanked: set[int] = set()  # units that reached their attack_from side and now charge
+            self.homes: dict[int, tuple[float, float]] = {}  # halt + engage_within_m: where the unit stood
+        self.reflexes.new_plan(plan, kept)
+
+    def _unchanged_groups(self, plan: Plan) -> set[str]:
+        """Groups whose order is the same as in the last plan: they keep their state (flank progress, home, fired
+        reflexes), so a plan written before a reflex fired or a flank was reached does not undo it."""
+        if not self.start.new_bridge:
+            return set()
+        old = {g.name: _order_key(g) for g in self.reflexes.plan.groups}
+        return {g.name for g in plan.groups if old.get(g.name) == _order_key(g)}
 
     def _forget(self, ids: set[int]) -> None:
         """Units whose group switched to a reflex order: lay them out and target afresh."""
