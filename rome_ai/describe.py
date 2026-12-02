@@ -173,6 +173,9 @@ def _line(u: Unit, enemies: list[Unit], lost: int = 0, stuck: bool = False,
     return s
 
 
+SHOOTER_RANGE_M = 100.0  # below it, a melee unit's missiles are darts or javelins thrown just before contact
+
+
 def _verdict(ours: float, theirs: float, fight: str) -> str:
     r = theirs / ours if ours > 0 else math.inf
     if r >= 2:
@@ -192,7 +195,8 @@ def _balance(mine: list[Unit], theirs: list[Unit]) -> list[str]:
     from .units_db import missile_range
 
     def arms(units: list[Unit]) -> dict:
-        shooters = [u for u in units if missile_range(u.name) and u.category != "siege"]
+        shooters = [u for u in units if u.category != "siege" and (r := missile_range(u.name))
+                    and (u.game_class in ("inf_mis", "cav_mis") or r >= SHOOTER_RANGE_M)]
         return {
             "ranged": sum(u.soldiers * (1.0 if u.ammo is None else u.ammo) for u in shooters),
             "range": max((missile_range(u.name) for u in shooters), default=0),

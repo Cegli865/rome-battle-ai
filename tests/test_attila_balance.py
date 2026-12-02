@@ -20,7 +20,7 @@ class Balance(GameData):
 
     def setUp(self):
         super().setUp()
-        for name, m in (("archers", 150.0), ("onager", 500.0)):
+        for name, m in (("archers", 150.0), ("onager", 500.0), ("darts", 50.0), ("bows", 150.0)):
             units_attila.GAME_RANGES[name] = m
             self.addCleanup(units_attila.GAME_RANGES.pop, name)
 
@@ -33,6 +33,11 @@ class Balance(GameData):
         ours = [unit(20101, 1, "archers", "inf_mis", "missile", ammo=0.5)]
         his = [unit(10101, 0, "archers", "inf_mis", "missile", ammo=0.0)]
         self.assertIn("you are much stronger - you win a shootout (80 vs 0", "\n".join(_balance(ours, his)))
+
+    def test_melee_units_count_only_with_bows(self):
+        ours = [unit(20101, 1, "archers", "inf_mis", "missile", ammo=1.0)]
+        his = [unit(10101, 0, "darts", "inf_mel", ammo=1.0), unit(10102, 0, "bows", "inf_mel", ammo=1.0)]
+        self.assertIn("(160 vs 160 missile men", "\n".join(_balance(ours, his)))
 
     def test_only_he_has_artillery(self):
         his = [unit(10101, 0, "onager", "art_fld", "siege", men=40, ammo=0.5)]
