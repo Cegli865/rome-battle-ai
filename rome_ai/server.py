@@ -56,6 +56,7 @@ CONTACT_M = 200.0  # any of our units this close to an enemy unit: plan every cy
 DEPLOYMENT_STAGES = (1, 2, 3, 4)
 PRED_SNAP_EVERY = 5.0  # s of battle time between saved predictions (checked 5 and 10 s later, in the battle log)
 CONTACT_INTERVAL = 4.0  # s between plans (from the start of one to the start of the next) while in contact
+KEYS_WAIT_S = 2.0  # battle time before Attila's first plan: the hook reads the ability keys after its first state
 
 
 class BattleSession:
@@ -432,6 +433,9 @@ class BattleSession:
                 continue
             if self._deploying():  # deployment: wait for the start of the battle, no model calls
                 await asyncio.sleep(0.5)
+                continue
+            if self.game == "attila" and self.plan is None and self.state.t < KEYS_WAIT_S:
+                await asyncio.sleep(0.2)
                 continue
             if self._all_routing():  # a unit can rally: then the plans start again
                 if not routed:
