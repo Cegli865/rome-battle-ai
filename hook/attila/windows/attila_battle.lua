@@ -10,6 +10,7 @@
 --   rome_ai_defends(alliance)  whether the alliance defends in this battle, or nil
 --   rome_ai_general(army)  the engine address of the army's general's unit, or nil
 --   rome_ai_battle_type()  0 land, 6 siege, 9 minor settlement, 11 naval, or nil
+--   rome_ai_melee(unit)   the engine address of an enemy unit in melee contact with the unit, or nil
 --   rome_ai_connected()   whether the server is connected
 --
 -- Things about this Lua that are easy to get wrong:
@@ -307,8 +308,9 @@ local function abilities(id, unit)
     return unit_abilities[id]
 end
 
-local function action(unit)
+local function action(unit, foe)
     if try(unit, "is_routing") then return "routing" end
+    if foe then return "melee" end
     if try(unit, "is_moving_fast") then return "running" end
     if try(unit, "is_moving") then return "moving" end
     return "idle"
@@ -333,6 +335,7 @@ local function unit_json(side, army, index, unit, general_addr)
     local keys = abilities(id, unit)
     local active, formation
     if keys then active, formation = rome_ai_ability(unit) end
+    local foe = rome_ai_melee(unit)
     return json_object({
         { "id", id },
         { "alliance", side },
@@ -356,7 +359,8 @@ local function unit_json(side, army, index, unit, general_addr)
         { "abilities", keys or nil },
         { "ability_active", active and active ~= 0 },
         { "special_formation", formation },
-        { "action", action(unit) },
+        { "action", action(unit, foe) },
+        { "target", foe and ids[foe] }, -- none in the first state, before the enemy has an id
     }), id, category
 end
 

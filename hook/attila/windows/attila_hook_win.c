@@ -77,6 +77,13 @@ static const uint32_t BATTLE_ENV_CTOR_SITES[] = {0x2d21adu, 0x30af0cu};
 #define OFF_UNIT_SPECIAL_FORMATION 0x2058u /* u32: the formation in use, 0 for none: diamond 2, hoplite phalanx 6,
                                             * shield screen 7, wedge 10 */
 
+/* The enemy units a unit is in melee contact with. Units that are only near the enemy, or hit by artillery, have none. */
+#define OFF_UNIT_MELEE_COUNT 0x1d70u   /* s32: number of entries, 0 when the unit is not in melee */
+#define OFF_UNIT_MELEE_ENTRIES 0x1d74u /* pointer to the entries, 16 bytes each: +0 the enemy engine unit, +4 a contact
+                                        * timer that holds at 49 while the units touch and runs out about 5 s after */
+#define MELEE_ENTRY_SIZE 16u
+#define MELEE_MAX 64
+
 /* The battle object: *( *(global) + 0x324 ), the object the Lua battle methods use. */
 #define RVA_BATTLE_GLOBAL 0x1f49e0cu
 #define OFF_BATTLE_OBJECT 0x324u
@@ -306,6 +313,22 @@ static int __cdecl l_ability(void *L) {
     return 2;
 }
 
+/* rome_ai_melee(unit): the engine address of an enemy unit in melee contact with the unit, as rome_ai_morale gives
+ * it, or nothing when the unit is not in melee. */
+static int __cdecl l_melee(void *L) {
+    const uint8_t *unit = engine_object(L);
+    if (!unit || !readable(unit + OFF_UNIT_MELEE_COUNT, OFF_UNIT_MELEE_ENTRIES + 4 - OFF_UNIT_MELEE_COUNT)) return 0;
+    int32_t n = *(const int32_t *)(unit + OFF_UNIT_MELEE_COUNT);
+    const uint8_t *entries = *(const uint8_t *const *)(unit + OFF_UNIT_MELEE_ENTRIES);
+    if (n <= 0 || n > MELEE_MAX || !entries || !readable(entries, MELEE_ENTRY_SIZE)) return 0;
+    uintptr_t foe = *(const uint32_t *)entries;
+    if (!foe) return 0;
+    char addr[16];
+    int k = snprintf(addr, sizeof addr, "%08lx", (unsigned long)foe);
+    lua_pushlstring(L, addr, (size_t)k);
+    return 1;
+}
+
 /* rome_ai_strength(alliance): the alliance's remaining strength (see OFF_ALLIANCE_STRENGTH), or nothing. */
 static int __cdecl l_strength(void *L) {
     const uint8_t *alliance = engine_object(L);
@@ -342,6 +365,7 @@ static void run_battle_script(void *L) {
     set_global_fn(L, "rome_ai_fatigue", l_fatigue);
     set_global_fn(L, "rome_ai_strength", l_strength);
     set_global_fn(L, "rome_ai_ability", l_ability);
+    set_global_fn(L, "rome_ai_melee", l_melee);
     char chunk[MAX_PATH + 256];
     int n = snprintf(chunk, sizeof chunk,
                      "local ok, err = pcall(dofile, [==[%s\\attila_battle.lua]==])\n"
