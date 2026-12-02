@@ -92,7 +92,7 @@ def describe_battle_units(units) -> str:
                 seen[u.name] = units_rome.describe_type(u.name) or "no data"
         if u.category == "siege":
             siege.add(u.name)
-        if getattr(u, "run_speed", 0) > 0:
+        if getattr(u, "run_speed", 0) > 0 and not _attila():  # Attila's are the fastest seen so far: too low at the start
             speeds.setdefault(u.name, (u.walk_speed, u.run_speed, getattr(u, "charge_speed", 0.0)))
     if not seen:
         return ""

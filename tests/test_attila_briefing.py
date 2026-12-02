@@ -10,6 +10,7 @@ from rome_ai.general import RuleGeneral, _user_message
 from rome_ai.plan import Plan
 from rome_ai.protocol import BattleStart, State, Unit
 from rome_ai.server import BattleSession
+from rome_ai.units_db import describe_battle_units
 
 from .support import GameData, Writer
 
@@ -65,6 +66,9 @@ class Briefing(Session):
         briefing = s.start.briefing
         self.state(s, 1.5, abilities=["frenzy"])
         self.assertIs(s.start.briefing, briefing)
+
+    def test_no_speeds_seen_so_far(self):
+        self.assertNotIn("RUN", describe_battle_units([spears(walk_speed=0.0, run_speed=0.1)]))
 
     def test_first_plan_waits_for_the_keys(self):
         plans = self.first_plan(*(State(t=t, units=[spears(), FOE.model_copy()]) for t in (0.5, 1.5, 2.0)))
