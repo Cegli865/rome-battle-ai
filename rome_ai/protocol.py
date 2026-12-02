@@ -124,6 +124,7 @@ class BattleStart(BaseModel):
     plaza: tuple | None = Field(default=None, exclude=True)  # town square (x, y)
     # Static battle description (maps, chokepoints) built once; goes into the cached system prompt.
     briefing: str | None = Field(default=None, exclude=True)
+    roster: set = Field(default_factory=set, exclude=True)  # ids whose name, kind and range the briefing lists
     buildings: dict = Field(default_factory=dict, exclude=True)  # id -> siege.Building (walls, gates, towers)
     # Town attack routes shown to the general: [(label, path goal-first, staging (x, y))], from where the army was.
     routes: list = Field(default_factory=list, exclude=True)

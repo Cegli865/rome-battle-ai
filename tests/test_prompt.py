@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from rome_ai import prompts
+from rome_ai import prompts, units_attila
 from rome_ai.general import RuleGeneral, _user_message, system_prompt
 from rome_ai.plan import plan_schema
 from rome_ai.protocol import BattleStart, MapInfo, State, Unit
@@ -94,6 +94,19 @@ class Prompt(GameData):
 class AttilaPrompt(Prompt):
     game = "attila"
     units = staticmethod(attila_units)
+
+    def test_roster(self):
+        start, state = self.battle()
+        units_attila.GAME_RANGES["att_test_archers"] = 150.0
+        self.addCleanup(units_attila.GAME_RANGES.pop, "att_test_archers")
+        _user_message(start, state, None)  # builds the briefing
+        self.assertIn("#20103 att_test_archers msl/msl range 150m", start.briefing)
+        state.units.append(state.units[0].model_copy(update={"id": 20104, "y": 500}))  # came after the briefing
+        lines = {line.split()[0]: line for line in _user_message(start, state, None).split("\n") if line.startswith("  #")}
+        self.assertTrue(lines["#20103"].startswith("  #20103 (60,320) "))
+        self.assertIn("; OUT OF RANGE", lines["#20103"])
+        self.assertNotIn("150m", lines["#20103"])
+        self.assertTrue(lines["#20104"].startswith("  #20104 att_test_bodyguard GENERAL/hvy (0,500) "))
 
 
 class PromptFiles(unittest.TestCase):

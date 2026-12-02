@@ -142,12 +142,17 @@ def _chant_reach(u: Unit, enemies: list[Unit], friends: list[Unit]) -> str:
             f"{CHANT_REACH_M:.0f} m - move them closer to the enemy line (out of the melee)")
 
 
+def _kind(u: Unit) -> str:
+    return "/".join(k for k in (_CAT.get(u.category, u.category), _CLS.get(u.cls, u.cls)) if k)
+
+
 def _line(u: Unit, enemies: list[Unit], lost: int = 0, stuck: bool = False,
           goal: tuple[float, float] | None = None, velocity: tuple[float, float] | None = None,
-          friends: list[Unit] | None = None) -> str:
+          friends: list[Unit] | None = None, rostered: bool = False) -> str:
+    """rostered: the briefing lists the unit's name, kind and missile range, so the line leaves them out."""
     e = nearest(u, enemies)
-    kind = "/".join(k for k in (_CAT.get(u.category, u.category), _CLS.get(u.cls, u.cls)) if k)
-    s = f"#{u.id} {u.name} {kind} ({u.x:.0f},{u.y:.0f}) " + _cond(u, lost, dist(u, e) if e is not None else 1e9, stuck, goal, velocity)
+    who = f"#{u.id}" if rostered else f"#{u.id} {u.name} {_kind(u)}"
+    s = f"{who} ({u.x:.0f},{u.y:.0f}) " + _cond(u, lost, dist(u, e) if e is not None else 1e9, stuck, goal, velocity)
     if friends is not None:
         s += _chant_reach(u, enemies, friends)
     if e is not None:
@@ -159,8 +164,11 @@ def _line(u: Unit, enemies: list[Unit], lost: int = 0, stuck: bool = False,
     rng = missile_range(u.name)
     if rng and e is not None and (u.ammo is None or u.ammo > 0) and (u.category != "siege" or machines(u) != 0):
         n_in = sum(1 for f in enemies if dist(u, f) <= rng)
-        s += (f"; range {rng:.0f}m - " + (f"{n_in} enem{'y' if n_in == 1 else 'ies'} in range" if n_in
-                                           else f"OUT OF RANGE (nearest foe {dist(u, e):.0f}m)"))
+        if rostered:
+            s += "; " + (f"{n_in} enem{'y' if n_in == 1 else 'ies'} in range" if n_in else "OUT OF RANGE")
+        else:
+            s += (f"; range {rng:.0f}m - " + (f"{n_in} enem{'y' if n_in == 1 else 'ies'} in range" if n_in
+                                               else f"OUT OF RANGE (nearest foe {dist(u, e):.0f}m)"))
     if goal is None and u.dest is not None:
         d = math.hypot(u.dest[0] - u.x, u.dest[1] - u.y)
         if d > 10:
@@ -256,6 +264,25 @@ UNIT_LEGEND = (
     "moving in and its speed (it can differ from facing, e.g. a unit backing away). Degrees: 0 = north, 90 = east, "
     "180 = south, 270 = west, clockwise - the same as facing_deg in your plan."
 )
+ATTILA_UNIT_LEGEND = UNIT_LEGEND.replace("Unit lines: #id name kind (x,y)", "Unit lines: #id (x,y)").replace(
+    "range = the reach of the unit's missile weapon and how many enemies are within it (OUT OF RANGE = none). ",
+    "N enemies in range = how many enemies are within the unit's missile range (OUT OF RANGE = none). ") + (
+    " foe ... Nm higher / lower = how much higher or lower that enemy stands than the unit (shown from 3 m). The name, "
+    "kind and missile range of each unit are in UNITS; a unit missing from UNITS has them in its line.")
+
+
+def _roster(start: BattleStart, state: State) -> str:
+    """Attila: the fixed facts of each unit, sent once in the briefing instead of in every unit line."""
+    from .units_db import missile_range
+
+    start.roster = {u.id for u in state.units}
+    out = ["UNITS (fixed for the battle: name, kind, missile range):"]
+    for title, ours in (("YOUR", True), ("ENEMY", False)):
+        units = [u for u in state.units if (u.alliance == start.ai_alliance) == ours]
+        out.append(f"  {title}: " + "; ".join(
+            f"#{u.id} {u.name} {_kind(u)}" + (f" range {r:.0f}m" if (r := missile_range(u.name)) else "")
+            for u in units))
+    return "\n".join(out)
 
 
 CROSSING_KINDS = {1: "BRIDGE", 4: "FORD"}  # BATTLE_MAP_AREA_LINK types the game's own AI treats as river crossings
@@ -387,9 +414,10 @@ def describe_static(start: BattleStart, state: State) -> str:
     lines = [
         f"Map {start.map.width:.0f}x{start.map.height:.0f} m, x = east, y = north. " + area + " "
         f"You are {'DEFENDING' if start.player_is_attacker else 'ATTACKING'}.",
-        UNIT_LEGEND + (" foe ... Nm higher / lower = how much higher or lower that enemy stands than the unit "
-                       "(shown from 3 m)." if start.game == "attila" else ""),
+        ATTILA_UNIT_LEGEND if start.game == "attila" else UNIT_LEGEND,
     ]
+    if start.game == "attila":
+        lines.append(_roster(start, state))
     from .units_db import describe_battle_units
 
     for side, title in ((start.ai_alliance, "YOUR"), (None, "ENEMY")):
@@ -480,15 +508,16 @@ def describe(start: BattleStart, state: State, terrain=None, static: bool = True
 
     lines.append(f"\nYOUR UNITS ({len(mine_alive)} fighting):")
     lines += ["  " + _line(u, theirs_alive, state.recent_losses.get(u.id, 0), u.id in state.stuck,
-                           state.goals.get(u.id), state.velocity.get(u.id), friends=mine_alive) for u in mine_alive]
+                           state.goals.get(u.id), state.velocity.get(u.id), friends=mine_alive,
+                           rostered=u.id in start.roster) for u in mine_alive]
     gone = [u for u in mine if u not in mine_alive]
     if gone:
         lines.append("  out of action: " + ", ".join(f"#{u.id} {u.name} ({u.action})" for u in gone))
     lines += _off_field(state, start.ai_alliance, True)
 
     lines.append(f"\nENEMY UNITS ({len(theirs_alive)} fighting):")
-    lines += ["  " + _line(u, mine_alive, state.recent_losses.get(u.id, 0), velocity=state.velocity.get(u.id))
-              for u in theirs_alive]
+    lines += ["  " + _line(u, mine_alive, state.recent_losses.get(u.id, 0), velocity=state.velocity.get(u.id),
+                           rostered=u.id in start.roster) for u in theirs_alive]
     gone = [u for u in theirs if u not in theirs_alive]
     if gone:
         lines.append("  out of action: " + ", ".join(f"#{u.id} {u.name} ({u.action})" for u in gone))
