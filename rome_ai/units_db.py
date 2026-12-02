@@ -28,6 +28,11 @@ def file_spacing(name: str, category: str) -> float:
     return spacing if spacing is not None else DEFAULT_FILE_SPACING.get(category, 1.2)
 
 
+def machines(u) -> int | None:
+    """The machines an artillery unit has left; None in Attila, whose script sends no count."""
+    return None if _attila() else u.engines
+
+
 def missile_range(name: str) -> float | None:
     """Range of the unit type's missile weapon in metres, None if it has none."""
     return units_attila.GAME_RANGES.get(name) if _attila() else units_rome.missile_range(name)

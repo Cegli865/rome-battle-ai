@@ -67,13 +67,13 @@ def simulate(state: State, start: BattleStart | None = None, trended: set[int] |
     Our units follow the executor's remaining waypoints (state.own_paths); in a town, units with a move order
     follow the streets; otherwise straight lines. An enemy unit with no known order to follow keeps its recent
     course (state.trend); their ids are added to `trended`."""
-    from .units_db import missile_range
+    from .units_db import machines, missile_range
 
     units = [u for u in state.units if u.on_field and u.soldiers > 0 and u.action != "dead"]
     by_id = {u.id: u for u in units}
     # a missile unit sent to attack stops where it can shoot, unless its order is a melee attack
     shoots_at = {u.id: missile_range(u.name) for u in units
-                 if missile_range(u.name) and (u.ammo is None or u.ammo > 0) and (u.category != "siege" or u.engines)
+                 if missile_range(u.name) and (u.ammo is None or u.ammo > 0) and (u.category != "siege" or machines(u) != 0)
                  and not u.order_melee}
     ways: dict[int, list[tuple[float, float]]] = {}
     for u in units:
@@ -171,7 +171,7 @@ def _line_frame(own: list[Unit]):
 
 
 def predictions(start: BattleStart, state: State) -> list[str]:
-    from .units_db import missile_range
+    from .units_db import machines, missile_range
 
     ai = start.ai_alliance
     mine = [u for u in alive([u for u in state.units if u.alliance == ai]) if u.on_field]
@@ -212,7 +212,7 @@ def predictions(start: BattleStart, state: State) -> list[str]:
     def entering(shooters: list[Unit], others: list[Unit], text):
         for s in shooters:
             r = missile_range(s.name)
-            if not r or (s.ammo is not None and s.ammo <= 0) or (s.category == "siege" and s.engines == 0):
+            if not r or (s.ammo is not None and s.ammo <= 0) or (s.category == "siege" and machines(s) == 0):
                 continue
             for o in others:
                 if math.dist((s.x, s.y), (o.x, o.y)) <= r:

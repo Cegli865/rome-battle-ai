@@ -33,6 +33,8 @@ ABILITY_NAMES = {1: "testudo", 2: "phalanx", 3: "wedge", 5: "flaming ammo", 6: "
 def _cond(u: Unit, lost: int = 0, nearest_foe_m: float = 1e9, stuck: bool = False,
           goal: tuple[float, float] | None = None, velocity: tuple[float, float] | None = None) -> str:
     """Compact condition: '80/80 m90' + only what is notable."""
+    from .units_db import machines
+
     parts = [f"{u.soldiers}/{u.max_soldiers} m{u.morale * 100:.0f}" + (f" {u.morale_state}" if u.morale_state else "")]
     if lost > 0:
         under_fire = u.action not in ("melee", "routing") and nearest_foe_m > UNDER_FIRE_NO_ENEMY_WITHIN
@@ -88,8 +90,9 @@ def _cond(u: Unit, lost: int = 0, nearest_foe_m: float = 1e9, stuck: bool = Fals
             parts.append("ABILITY ON")
         else:
             parts.append(f"{key} ON" + (" (CANNOT MOVE)" if units_attila.stationary(u) else ""))
-    if u.category == "siege":  # artillery: how many of its machines are still there
-        parts.append(f"{u.engines} machine{'s' if u.engines != 1 else ''}" + (" - ALL DESTROYED, harmless" if u.engines == 0 else ""))
+    n = machines(u)
+    if u.category == "siege" and n is not None:  # artillery: how many of its machines are still there
+        parts.append(f"{n} machine{'s' if n != 1 else ''}" + (" - ALL DESTROYED, harmless" if n == 0 else ""))
     if u.engines > 0 and u.category != "siege":  # artillery reports its own engine here, not carried equipment
         kind = {0: "A RAM", 1: "LADDERS", 2: "A SIEGE TOWER", 3: "A SAP POINT"}.get(u.engine_type, "SIEGE EQUIPMENT")
         parts.append(f"CARRIES {kind}")
@@ -146,10 +149,10 @@ def _line(u: Unit, enemies: list[Unit], lost: int = 0, stuck: bool = False,
         s += _chant_reach(u, enemies, friends)
     if e is not None:
         s += f"; foe #{e.id} {dist(u, e):.0f}m {compass(e.x - u.x, e.y - u.y)}"
-    from .units_db import missile_range
+    from .units_db import machines, missile_range
 
     rng = missile_range(u.name)
-    if rng and e is not None and (u.ammo is None or u.ammo > 0) and (u.category != "siege" or u.engines > 0):
+    if rng and e is not None and (u.ammo is None or u.ammo > 0) and (u.category != "siege" or machines(u) != 0):
         n_in = sum(1 for f in enemies if dist(u, f) <= rng)
         s += (f"; range {rng:.0f}m - " + (f"{n_in} enem{'y' if n_in == 1 else 'ies'} in range" if n_in
                                            else f"OUT OF RANGE (nearest foe {dist(u, e):.0f}m)"))
