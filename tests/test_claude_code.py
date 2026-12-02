@@ -1,0 +1,79 @@
+"""The claude-code backend's processes: the conversation length per bridge, and the next process started early."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import unittest
+
+from rome_ai.general import ClaudeCodeGeneral
+from rome_ai.protocol import BattleStart, State
+
+ANSWER = {"type": "result", "structured_output": {"intent": "hold", "note": "", "groups": []}, "usage": {}}
+
+
+class FakeClaude:
+    """A claude process that answers every message with an empty plan."""
+
+    def __init__(self) -> None:
+        self.returncode: int | None = None
+        self.pid = 1
+        self.stdin = self.stdout = self
+        self.out: list[bytes] = []
+        self.answered = 0
+
+    def write(self, data: bytes) -> None:
+        self.answered += 1
+        self.out.append(json.dumps(ANSWER).encode() + b"\n")
+
+    async def drain(self) -> None:
+        pass
+
+    async def readline(self) -> bytes:
+        return self.out.pop(0)
+
+    def kill(self) -> None:
+        self.returncode = -9
+
+    async def wait(self) -> int | None:
+        return self.returncode
+
+
+class Processes(unittest.TestCase):
+    def run_plans(self, game: str, plans: int, change_briefing_after: int | None = None) -> list[FakeClaude]:
+        general = ClaudeCodeGeneral(binary="claude")
+        started: list[FakeClaude] = []
+
+        async def spawn(game: str, system: str) -> FakeClaude:
+            started.append(FakeClaude())
+            return started[-1]
+
+        general._spawn = spawn
+
+        async def battle() -> None:
+            start = BattleStart(game=game, briefing="the armies")
+            for i in range(plans):
+                if i == change_briefing_after:
+                    start.briefing = "the armies and a reinforcement"
+                await general.plan(start, State(t=10.0 * i, units=[]), None, "report")
+            await general.close()
+
+        asyncio.run(battle())
+        return started
+
+    def test_attila_starts_each_plan_in_a_process_started_after_the_last_plan(self):
+        started = self.run_plans("attila", 3)
+        self.assertEqual([p.answered for p in started], [1, 1, 1, 0])
+
+    def test_rome_keeps_a_conversation_of_three_plans(self):
+        started = self.run_plans("rome-remastered", 4)
+        self.assertEqual([p.answered for p in started], [3, 1])
+
+    def test_a_new_briefing_does_not_use_the_process_started_for_the_old_one(self):
+        started = self.run_plans("attila", 2, change_briefing_after=1)
+        self.assertEqual([p.answered for p in started], [1, 0, 1, 0])
+        self.assertEqual(started[1].returncode, -9)
+
+    def test_the_battle_end_ends_every_process(self):
+        started = self.run_plans("attila", 1)
+        self.assertTrue(all(p.returncode == -9 for p in started))

@@ -284,6 +284,9 @@ def _find_claude_cli() -> str:
 # report is self-contained (the whole battle state and the current plan), so after this many plans the
 # conversation starts afresh; the fixed system prompt is the same, so it still comes from the prompt cache.
 CONVERSATION_PLANS = 3  # each plan sees at most the 2 previous exchanges
+# The new bridge's report carries the current orders, so an earlier exchange only adds cache writes: Claude Code writes
+# every message to the 1-hour cache, at twice the input price. The next process is started in the background.
+NEW_BRIDGE_CONVERSATION_PLANS = 1
 NOTES_SHOWN = 5  # the general's notes to himself kept in every report: memory beyond the short conversation
 
 
@@ -307,6 +310,8 @@ class ClaudeCodeGeneral:
         self.proc_system: tuple | None = None  # (battle, system prompt) the running process was started for
         self.pending = 0  # messages sent to the process whose answer has not been read yet
         self.proc_plans = 0  # plans answered by the running process (its conversation length)
+        # the next conversation's process, started after a plan so that its start (~0.7 s) does not delay the next one
+        self.spare: tuple[tuple, asyncio.Task] | None = None  # (key of its system prompt, the task that starts it)
         self.proc_cost = 0.0  # the CLI reports total_cost_usd as a running total of its process, not per answer
         self.last_usage: dict | None = None  # tokens of the last plan, for the battle log
         self.last_stream: list[dict] | None = None  # messages of the last answer, kept when it took several turns
@@ -335,15 +340,37 @@ class ClaudeCodeGeneral:
         return path
 
     async def close(self) -> None:
-        """End the battle's claude process (a new battle starts a new one)."""
+        """End the battle's claude processes (a new battle starts a new one)."""
+        await self._end_conversation()
+        spare, self.spare = self.spare, None
+        if spare is not None:
+            await _end(await spare[1])
+
+    async def _end_conversation(self) -> None:
         proc, self.proc, self.proc_system, self.pending, self.proc_plans = self.proc, None, None, 0, 0
         self.proc_cost = 0.0
-        if proc is not None and proc.returncode is None:
-            proc.kill()
-            try:
-                await asyncio.wait_for(proc.wait(), timeout=5)
-            except asyncio.TimeoutError:
-                pass
+        await _end(proc)
+
+    async def _spawn(self, game: str, system: str) -> asyncio.subprocess.Process:
+        args, env = self._args(game)
+        proc = await asyncio.create_subprocess_exec(
+            self.bin, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+            "--system-prompt-file", self._system_prompt_file(system), *args,
+            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+            cwd=os.path.expanduser("~"), env=env, limit=64 * 1024 * 1024,
+        )
+        log.info("claude process started (pid %d)", proc.pid)
+        return proc
+
+    async def _take_spare(self, key: tuple) -> asyncio.subprocess.Process | None:
+        spare, self.spare = self.spare, None
+        if spare is None:
+            return None
+        proc = await spare[1]
+        if spare[0] == key and proc.returncode is None:
+            return proc
+        await _end(proc)  # started for another battle or another briefing
+        return None
 
     async def plan(self, start: BattleStart, state: State, previous: Plan | None, message: str) -> Plan:
         self.last_stream = None
@@ -352,21 +379,15 @@ class ClaudeCodeGeneral:
         _ensure_briefing(start, state)  # before the system prompt, which carries it
         system = system_prompt(self.system, self.rules, start.briefing, self.strategy)
         key = (id(start), system)  # a new battle or a changed briefing (e.g. the town graph arrived)
-        if self.proc is not None and self.proc_plans >= CONVERSATION_PLANS:
-            log.info("conversation reached %d plans - starting a fresh one", self.proc_plans)
-            await self.close()
+        limit = NEW_BRIDGE_CONVERSATION_PLANS if start.new_bridge else CONVERSATION_PLANS
+        if self.proc is not None and self.proc_plans >= limit:
+            log.debug("conversation reached %d plans - starting a fresh one", self.proc_plans)
+            await self._end_conversation()
         if self.proc is None or self.proc.returncode is not None or self.proc_system != key:
             # a new battle, or the briefing changed (e.g. the town graph arrived): a new conversation
-            await self.close()
-            args, env = self._args(start.game)
-            self.proc = await asyncio.create_subprocess_exec(
-                self.bin, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-                "--system-prompt-file", self._system_prompt_file(system), *args,
-                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
-                cwd=os.path.expanduser("~"), env=env, limit=64 * 1024 * 1024,
-            )
+            await self._end_conversation()
+            self.proc = await self._take_spare(key) or await self._spawn(start.game, system)
             self.proc_system = key
-            log.info("claude process started for this battle (pid %d)", self.proc.pid)
         msg = {"type": "user", "message": {"role": "user", "content": message}}
         self.proc.stdin.write((json.dumps(msg) + "\n").encode())
         await self.proc.stdin.drain()
@@ -384,6 +405,8 @@ class ClaudeCodeGeneral:
             await self.close()  # don't reuse a process in an unknown state
             raise
         self.proc_plans += 1
+        if self.proc_plans >= limit and self.spare is None:
+            self.spare = (key, asyncio.create_task(self._spawn(start.game, system)))
         return self._finish(res, messages)
 
     async def _read_result(self) -> tuple[dict, list[dict]]:
@@ -460,6 +483,15 @@ class ClaudeCodeGeneral:
             raise RuntimeError(f"claude -p: unexpected output {out[:300]!r} {err[:300]!r}")
         self.proc_cost = 0.0
         return self._finish(res)
+
+
+async def _end(proc: asyncio.subprocess.Process | None) -> None:
+    if proc is not None and proc.returncode is None:
+        proc.kill()
+        try:
+            await asyncio.wait_for(proc.wait(), timeout=5)
+        except asyncio.TimeoutError:
+            pass
 
 
 class OpenAIGeneral:
