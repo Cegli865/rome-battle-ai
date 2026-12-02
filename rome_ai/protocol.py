@@ -64,13 +64,14 @@ class Unit(BaseModel):
     game_ai: bool = False  # left to the game's own AI while it uses its siege equipment (our orders are ignored)
     # Attila only. The game's unit class (inf_mel, inf_spr, cav_shk, ...), the morale and fatigue states as the unit
     # card names them (impetuous .. shattered; fresh, active, winded, tired, very tired, exhausted), the missile range
-    # and the current front width in metres read from the game, and whether missiles hit the unit now.
+    # and the current front width in metres read from the game, whether missiles hit the unit now, and its height.
     game_class: str | None = None
     morale_state: str | None = None
     fatigue_state: str | None = None
     range_m: float | None = None
     width_m: float | None = None
     under_fire: bool | None = None
+    elevation: float | None = None  # metres: the height of the ground the unit stands on
     # The unit's special ability keys (form_shield_wall, frenzy, ...; see units_attila.ABILITIES), whether one of them
     # is active, and the game's code of the formation in use (0 none).
     abilities: list[str] | None = None

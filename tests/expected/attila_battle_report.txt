@@ -7,11 +7,11 @@ ARMY BALANCE (in men; unit quality is not counted):
 
 YOUR UNITS (3 fighting):
   #20101 att_test_bodyguard GENERAL/hvy (0,340) 80/80 m90 steady winded front 28m facing 180°; foe #10101 442m S
-  #20102 att_test_spears inf/spear (-60,300) 160/160 m90 steady front 20m form_shield_screen ON (CANNOT MOVE) facing 180°; foe #10101 400m S
+  #20102 att_test_spears inf/spear (-60,300) 160/160 m90 steady front 20m form_shield_screen ON (CANNOT MOVE) facing 180°; foe #10101 400m S 10m lower
   #20103 att_test_archers msl/msl (60,320) 120/120 m90 steady UNDER FIRE ammo 40% front 30m precision_shot ON facing 180°; foe #10102 424m S
 
 ENEMY UNITS (2 fighting):
-  #10101 att_test_swords inf/hvy (-40,-100) 160/160 m90 eager moving facing 0°; foe #20102 400m N
+  #10101 att_test_swords inf/hvy (-40,-100) 160/160 m90 eager moving facing 0°; foe #20102 400m N 10m higher
   #10102 att_test_horse_archers cav/lgt (200,-80) 80/80 m90 shaken running facing 315°; foe #20103 424m N
 
 Give the updated plan.
@@ -27,11 +27,11 @@ ARMY BALANCE (in men; unit quality is not counted):
 
 YOUR UNITS (3 fighting):
   #20101 att_test_bodyguard GENERAL/hvy (0,340) 80/80 m90 steady winded front 28m facing 180°; foe #10101 442m S
-  #20102 att_test_spears inf/spear (-60,300) 160/160 m90 steady front 20m form_shield_screen ON (CANNOT MOVE) facing 180°; foe #10101 400m S
+  #20102 att_test_spears inf/spear (-60,300) 160/160 m90 steady front 20m form_shield_screen ON (CANNOT MOVE) facing 180°; foe #10101 400m S 10m lower
   #20103 att_test_archers msl/msl (60,320) 120/120 m90 steady UNDER FIRE ammo 40% front 30m precision_shot ON facing 180°; foe #10102 424m S
 
 ENEMY UNITS (2 fighting):
-  #10101 att_test_swords inf/hvy (-40,-100) 160/160 m90 eager moving facing 0°; foe #20102 400m N
+  #10101 att_test_swords inf/hvy (-40,-100) 160/160 m90 eager moving facing 0°; foe #20102 400m N 10m higher
   #10102 att_test_horse_archers cav/lgt (200,-80) 80/80 m90 shaken running facing 315°; foe #20103 424m N
 
 YOUR CURRENT PLAN (in force for 2 s - units may not have moved on it yet; that is not a sign it failed):

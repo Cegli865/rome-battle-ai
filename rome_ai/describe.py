@@ -19,6 +19,7 @@ UNDER_FIRE_NO_ENEMY_WITHIN = 40.0  # m; losses with no enemy this close = missil
 # Naval, Withdraw (in that order; seen in logs: 0 ambush, 2 field battle, 3 siege, 4 sally)
 BATTLE_SUCCESSFUL_AMBUSH = 0
 MOVING_MPS = 0.7  # slower than this counts as standing
+HEIGHT_NOTED_M = 3.0  # a smaller height difference to the nearest foe is not worth a word
 
 
 _CAT = {"infantry": "inf", "cavalry": "cav", "missile": "msl", "siege": "art", "general": "GENERAL", "other": "oth"}
@@ -151,6 +152,8 @@ def _line(u: Unit, enemies: list[Unit], lost: int = 0, stuck: bool = False,
         s += _chant_reach(u, enemies, friends)
     if e is not None:
         s += f"; foe #{e.id} {dist(u, e):.0f}m {compass(e.x - u.x, e.y - u.y)}"
+        if u.elevation is not None and e.elevation is not None and abs(e.elevation - u.elevation) >= HEIGHT_NOTED_M:
+            s += f" {abs(e.elevation - u.elevation):.0f}m {'higher' if e.elevation > u.elevation else 'lower'}"
     from .units_db import machines, missile_range
 
     rng = missile_range(u.name)
@@ -384,7 +387,8 @@ def describe_static(start: BattleStart, state: State) -> str:
     lines = [
         f"Map {start.map.width:.0f}x{start.map.height:.0f} m, x = east, y = north. " + area + " "
         f"You are {'DEFENDING' if start.player_is_attacker else 'ATTACKING'}.",
-        UNIT_LEGEND,
+        UNIT_LEGEND + (" foe ... Nm higher / lower = how much higher or lower that enemy stands than the unit "
+                       "(shown from 3 m)." if start.game == "attila" else ""),
     ]
     from .units_db import describe_battle_units
 

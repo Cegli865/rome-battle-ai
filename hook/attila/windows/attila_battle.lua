@@ -373,6 +373,7 @@ local function unit_json(side, army, index, unit, general_addr)
         { "game_class", game_class },
         { "x", x },
         { "y", z },
+        { "elevation", try(pos, "get_y") }, -- the engine's vertical axis
         { "heading", try(unit, "bearing") or 0 }, -- degrees, 0 = +z, clockwise: the protocol's convention
         { "soldiers", try(unit, "number_of_men_alive") or 0 },
         { "max_soldiers", try(unit, "initial_number_of_men") or 0 },
