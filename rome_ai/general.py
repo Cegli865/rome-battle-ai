@@ -308,6 +308,7 @@ class ClaudeCodeGeneral:
         self.proc_cost = 0.0  # the CLI reports total_cost_usd as a running total of its process, not per answer
         self.last_usage: dict | None = None  # tokens of the last plan, for the battle log
         self.last_stream: list[dict] | None = None  # messages of the last answer, kept when it took several turns
+        self.last_thinking = ""  # of the last answer: Claude Code gives the text of only some thinking blocks
         self.rate_limit: dict | None = None  # last rate_limit_event info: subscription 5-hour / 7-day usage
 
     def describe(self) -> dict:
@@ -409,6 +410,8 @@ class ClaudeCodeGeneral:
         turns = None if messages is None else len({m["message"].get("id") for m in messages if m.get("type") == "assistant"})
         if turns is not None and turns > 1:
             self.last_stream = messages
+        self.last_thinking = "\n\n".join(b["thinking"] for m in messages or [] if m.get("type") == "assistant"
+                                         for b in m["message"].get("content", []) if b.get("type") == "thinking" and b.get("thinking"))
         if res.get("is_error"):
             raise RuntimeError(f"claude: {res.get('result')}")
         u = res.get("usage") or {}

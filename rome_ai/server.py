@@ -18,11 +18,13 @@ import json
 import logging
 import math
 import time
+import traceback
 from pathlib import Path
 
 from . import prompts, units_attila
 from .executor import ARRIVED_M, Executor
 from .general import General, make_general
+from .overlay import Overlay, overlay_text
 from .plan import Plan
 from .protocol import AbilityKeys, BattleEnd, BattleStart, BuildingStatus, Buildings, Control, Hello, Log, Crossings, Orders, Pause, PlatformsRaw, Streets, WallsRaw, TerrainMasks, TerrainMsg, RawState, Resume, Retaken, State, dump, parse_game_message
 
@@ -33,6 +35,7 @@ MAX_LINE = 16 * 1024 * 1024  # terrain messages from the hook are ~0.5-1 MB on o
 
 
 PROMPTS = prompts.PROMPTS  # the folder of the system prompt, game rules and tactical advice
+OVERLAY: Overlay | None = None
 LOG_DIR = Path(__file__).resolve().parents[1] / "logs"
 LOSS_WINDOW = 15.0  # seconds of history for "recent losses"
 STUCK_AFTER = 12.0  # s with a move order and < STUCK_PROGRESS_M progress -> reported to the general as STUCK
@@ -65,6 +68,8 @@ class BattleSession:
         self.state: State | None = None
         self.plan: Plan | None = None
         self.plan_since: float | None = None  # battle time the current plan was put into force
+        self.plan_why: str | None = None  # what changed, so that the current plan was asked for
+        self.overlay_at = 0.0
         self.planner: asyncio.Task | None = None
         self.history: collections.deque = collections.deque()  # (battle time, men, {unit: (ammo, fatigue)})
         self.pred_snaps: list[dict] = []  # predictions waiting to be checked against what happened
@@ -301,6 +306,7 @@ class BattleSession:
             self._infer_speeds(msg)  # after _track_stuck, which works out the velocities
         self.state = msg
         if self.fallback:  # the game's AI is commanding; don't fight it with our orders
+            self._show_overlay()
             return
         if int(msg.t * 2) % 20 == 0:  # every ~10 s
             self._log_event("state", state=msg.model_dump(by_alias=True), losses=msg.recent_losses)
@@ -315,11 +321,20 @@ class BattleSession:
         msg.plan_since = self.plan_since
         msg.own_paths = {k: list(v) for k, v in self.executor.paths.items()}
         self._calibrate(msg)
+        self._show_overlay()
         if orders:
             self._log_event("orders", t=msg.t, orders=[o.model_dump(by_alias=True, exclude_none=True) for o in orders])
             self.writer.write(dump(Orders(orders=orders)))
             await self.writer.drain()
             log.debug("t=%.1f sent %d orders", msg.t, len(orders))
+
+    def _show_overlay(self) -> None:
+        if OVERLAY is not None and time.monotonic() - self.overlay_at >= 1:
+            self.overlay_at = time.monotonic()
+            try:
+                OVERLAY.show(overlay_text(self))
+            except Exception:  # a fault in the debug windows must not stop the battle: they show it instead
+                OVERLAY.show({"header": traceback.format_exc(), "units": [], "details": {}})
 
     def _calibrate(self, msg: State) -> None:
         """Every ~5 s: remember what the predictions say, and log how well older ones came true."""
@@ -448,7 +463,7 @@ class BattleSession:
                     self.writer.write(dump(Control(take=True)))
                     log.info("the general answers again - taking the army back from the game's AI")
                     self._log_event("fallback", on=False)
-                self.plan = plan
+                self.plan, self.plan_why = plan, why
                 self.plan_since = self.state.t if self.state else None
                 if self.state is not None:  # the next plan may be asked for before a new state comes in
                     self.state.plan_since = self.plan_since
@@ -626,7 +641,7 @@ async def serve(host: str, port: int, general: General, plan_interval: float) ->
 
 
 def main() -> None:
-    global PROMPTS
+    global PROMPTS, OVERLAY
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--backend", choices=["claude", "claude-code", "openai", "deepseek", "rule"], default="rule")
     p.add_argument("--model")
@@ -641,6 +656,8 @@ def main() -> None:
     p.add_argument("--plan-interval", type=float, default=8.0, help=f"seconds between plans (while any unit is within {CONTACT_M:.0f} m of the enemy: {CONTACT_INTERVAL:.0f} s)")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=7777)
+    p.add_argument("--overlay", action="store_true", help="a window over the game that shows what the AI knows about "
+                   "each of its units (the game must run in a window or borderless)")
     p.add_argument("-v", "--verbose", action="store_true")
     a = p.parse_args()
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -650,6 +667,8 @@ def main() -> None:
         PROMPTS = a.prompts
     if a.attila_abilities:
         units_attila.add_abilities(a.attila_abilities)
+    if a.overlay:
+        OVERLAY = Overlay()
     general = make_general(a.backend, a.model, a.base_url, a.effort, a.claude_bin, a.fresh_process)
     try:
         asyncio.run(serve(a.host, a.port, general, a.plan_interval))
