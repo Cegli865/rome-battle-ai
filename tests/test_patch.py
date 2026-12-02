@@ -58,6 +58,12 @@ class Patch(unittest.TestCase):
         redone = apply_patch(BOOK, plan(unit_groups=[UnitGroup(name="enemy horse", units=[103])]))
         self.assertEqual([s.units for s in redone.unit_groups], [[103]])
 
+    def test_a_group_whose_reflex_fired_meanwhile_stands_with_its_units(self):
+        book = apply_patch(BOOK, plan(group("left", [1], task="halt"), group("right", [3, 2]),
+                                      remove_groups=["left"]), keep={"left"})
+        self.assertEqual([(g.name, g.task, g.unit_ids) for g in book.groups],
+                         [("left", "move", [1, 2]), ("right", "halt", [3])])
+
 
 class PatchingGeneral:
     rules = strategy = ""

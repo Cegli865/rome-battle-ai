@@ -253,27 +253,31 @@ class Plan(BaseModel):
         default=None, description="Names of groups in force to drop; their units are left without an order")
 
 
-def apply_patch(book: Plan | None, patch: Plan) -> Plan:
+def apply_patch(book: Plan | None, patch: Plan, keep: set[str] = frozenset()) -> Plan:
     """The orders in force after an answer that holds only the groups it changes (the new bridge): a group named in the
     patch replaces the group of that name, a unit put in another group leaves its old one, and the rest stand.
-    Named unit sets are kept until redefined."""
+    Named unit sets are kept until redefined. Groups in keep stand as they are, with their units: a reflex of theirs
+    fired after the report the answer was written from."""
     if book is None:
         return patch.model_copy(update={"remove_groups": None})
-    new = {g.name: g for g in patch.groups}
-    moved = {i for g in patch.groups for i in g.unit_ids}
-    dropped = set(patch.remove_groups or [])
+    held = {i for g in book.groups if g.name in keep for i in g.unit_ids}
+    new = {g.name: _without(g, held) for g in patch.groups if g.name not in keep and set(g.unit_ids) - held}
+    moved = {i for g in new.values() for i in g.unit_ids}
+    dropped = set(patch.remove_groups or []) - keep
     groups = []
     for g in book.groups:
         if g.name in new:
             groups.append(new.pop(g.name))
         elif g.name not in dropped and not set(g.unit_ids) <= moved:
-            groups.append(_without(g, moved) if moved & set(g.unit_ids) else g)
+            groups.append(_without(g, moved))
     sets = {s.name: s for s in book.unit_groups or []} | {s.name: s for s in patch.unit_groups or []}
     return Plan(intent=patch.intent, note=patch.note, groups=groups + list(new.values()),
                 unit_groups=list(sets.values()) or None)
 
 
 def _without(g: GroupOrder, ids: set[int]) -> GroupOrder:
+    if not ids & set(g.unit_ids):
+        return g
     keep = [k for k, i in enumerate(g.unit_ids) if i not in ids]
     update: dict = {"unit_ids": [g.unit_ids[k] for k in keep]}
     if g.positions is not None:  # one per unit, in the order of unit_ids

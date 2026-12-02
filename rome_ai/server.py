@@ -481,7 +481,13 @@ class BattleSession:
                 prompt = _user_message(self.start, self.state, self.plan)
                 prompt_state = _full_dump(self.state)
                 answer = await self.general.plan(self.start, self.state, self.plan, prompt)
-                plan = apply_patch(self.plan, answer) if self.start.new_bridge else answer
+                if self.start.new_bridge:
+                    late = self.executor.reflexes.fired_after(self.planned_state.t)
+                    plan = apply_patch(self.plan, answer, late)
+                    for name in late & ({g.name for g in answer.groups} | set(answer.remove_groups or [])):
+                        log.info("group %r keeps its order: its reflex fired after the report the plan answers", name)
+                else:
+                    plan = answer
             except Exception as e:  # keep the last plan; the executor keeps acting on it
                 log.warning("general failed: %s", e)
                 self._log_event("plan_error", error=str(e), why=why, stream=getattr(self.general, "last_stream", None))

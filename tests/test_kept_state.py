@@ -1,4 +1,5 @@
-"""A group whose order the next plan repeats keeps its executor state: flank progress, home and fired reflexes.
+"""A group whose order the next plan repeats keeps its executor state: flank progress, home, fired reflexes and the
+start of its `after` timer.
 
 Attila only: Rome resets every group on every plan, as before.
 """
@@ -66,6 +67,15 @@ class AttilaKeepsState(unittest.TestCase):
         self.assertIn("g", self.executor.reflexes.overrides)
         self.executor.new_plan(repeated(p))
         self.assertEqual("g" in self.executor.reflexes.overrides, self.kept)
+        self.assertEqual(bool(self.executor.reflexes.fired), self.kept)
+
+    def test_after_counts_from_the_plan_that_set_it(self):
+        hold = Reflex(event=Event(type="after", seconds=5), order=ReflexOrder(type="hold"))
+        p = plan(task="move", target_point=[0, 300], reflexes=[hold])
+        self.start(p, ours(0, 100))  # t=10
+        self.executor.new_plan(repeated(p))
+        self.executor.tick(State(t=13, units=[ours(0, 100), FOE]), repeated(p))
+        self.executor.tick(State(t=15.5, units=[ours(0, 100), FOE]), repeated(p))
         self.assertEqual(bool(self.executor.reflexes.fired), self.kept)
 
     def test_changed_order_resets(self):

@@ -33,7 +33,9 @@ class ReflexEngine:
     def new_plan(self, plan: Plan, kept: set[str] = frozenset()) -> None:
         """kept: groups whose order did not change; they keep their fired reflexes and the orders those gave."""
         self.plan = plan
-        self.plan_t: float | None = None  # battle time of the first tick of this plan
+        # group name -> battle time of the first tick of its order: kept groups keep it, so `after` counts from the
+        # plan that set the reflex
+        self.since: dict[str, float] = {k: v for k, v in self.since.items() if k in kept} if kept else {}
         # (group, label) -> (t, enemy, why)
         self.fired: dict[tuple[str, str], tuple[float, int | None, str]] = (
             {k: v for k, v in self.fired.items() if k[0] in kept} if kept else {})
@@ -182,8 +184,8 @@ class ReflexEngine:
             units = [a for a in allies if a.id in set(g.unit_ids)]
             if units and all(a.id in slots and math.dist((a.x, a.y), slots[a.id]) <= ARRIVED_M for a in units):
                 return True, self._nearest(units[0], theirs), "arrived"
-        elif e.type == "after" and e.seconds is not None and self.plan_t is not None:
-            if state.t - self.plan_t >= e.seconds:
+        elif e.type == "after" and e.seconds is not None and g.name in self.since:
+            if state.t - self.since[g.name] >= e.seconds:
                 return True, self._nearest(mine[0], theirs) if mine else None, f"{e.seconds:.0f} s passed"
         elif e.type == "out_of_ammo":
             for a in mine:
@@ -249,8 +251,8 @@ class ReflexEngine:
         """The groups as they act now (reflex overrides applied), and the units whose order just changed."""
         if plan is None:
             return [], set()
-        if self.plan_t is None:
-            self.plan_t = state.t
+        for g in plan.groups:
+            self.since.setdefault(g.name, state.t)
         ai = self.start.ai_alliance
         allies = [u for u in state.units if u.alliance == ai]
         enemies = [u for u in state.units if u.alliance != ai and _fighting(u)]
@@ -265,6 +267,10 @@ class ReflexEngine:
                     self.overrides[g.name] = self._override(self.overrides.get(g.name, g), r, foe, allies)
                     changed.update(g.unit_ids)
         return [self.overrides.get(g.name, g) for g in plan.groups], changed
+
+    def fired_after(self, t: float) -> set[str]:
+        """Groups with a reflex that fired after battle time t."""
+        return {group for (group, _), (when, _, _) in self.fired.items() if when > t}
 
     def status(self, plan: Plan | None, state: State) -> list[str]:
         """For the battle report: what fired and what is still waiting."""
@@ -287,4 +293,5 @@ class ReflexEngine:
                     exp = self._expected(r, g, state)
                     out.append(f"  '{g.name}' reflex {n}: waiting for {cond} -> {what}"
                                + (f" (expected in ~{exp:.0f}s if nothing changes)" if exp is not None else ""))
-        return ["\nYOUR REFLEXES (conditional orders of the current plan):"] + out if out else []
+        title = "of the orders in force" if self.start.new_bridge else "of the current plan"
+        return [f"\nYOUR REFLEXES (conditional orders {title}):"] + out if out else []
