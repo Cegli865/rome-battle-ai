@@ -417,6 +417,8 @@ class BattleSession:
         old, new = self.planned_state, self.state
         if old is None or self.plan is None:
             return "first plan"
+        if new is old:  # no state since the last plan: Attila's script sends none while the game is paused
+            return None
         if time.monotonic() - self.last_plan_at >= QUIET_MAX_GAP:
             return "periodic"
         if self.replan.is_set():
