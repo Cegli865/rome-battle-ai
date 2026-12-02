@@ -9,6 +9,7 @@ Tasks (one per group):
 {{attack_building_task}}
 - halt: stop where they are.
 {{withdraw_task}}
+{{references}}
 Reflexes (per group, react between your plans):
 - attack_from (attack): "front" (default), or "left" / "right" / "rear" of the target as it faces - the   units go round to that side first, then charge. Use it to hit flanks and rear, e.g. cavalry vs a phalanx.
 - on_target_lost (attack): "nearest" (default) = when the target dies or routs, each unit attacks the   nearest fighting enemy; "halt" = it stops and waits for you.

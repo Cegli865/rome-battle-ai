@@ -224,7 +224,7 @@
       }
      ],
      "default": null,
-     "description": "move: direction the front faces on arrival, degrees, 0 = north (+y), 90 = east; omitted = direction of march",
+     "description": "move: direction the front faces on arrival, degrees, 0 = north (+y), 90 = east; omitted = toward the enemy units nearest to the place",
      "title": "Facing Deg"
     },
     "fire_at_will": {
@@ -262,6 +262,18 @@
      ],
      "title": "On Target Lost",
      "type": "string"
+    },
+    "place": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Place"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "move, instead of target_point: a place relative to units that move; the group follows it as they move (e.g. a reserve 80 m behind the centre)"
     },
     "positions": {
      "anyOf": [
@@ -332,6 +344,19 @@
      "default": null,
      "description": "move: [x, y] in metres - centre of the line or head of the column; omitted with a path = its last node",
      "title": "Target Point"
+    },
+    "target_set": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "attack, instead of target_unit: the name of a unit set (or group) of enemy units; each unit attacks the nearest of them, and the next nearest when that one is gone",
+     "title": "Target Set"
     },
     "target_unit": {
      "anyOf": [
@@ -491,7 +516,7 @@
       }
      ],
      "default": null,
-     "description": "move: direction the front faces on arrival, degrees, 0 = north (+y), 90 = east; omitted = direction of march",
+     "description": "move: direction the front faces on arrival, degrees, 0 = north (+y), 90 = east; omitted = toward the enemy units nearest to the place",
      "title": "Facing Deg"
     },
     "fire_at_will": {
@@ -550,6 +575,18 @@
      ],
      "title": "On Target Lost",
      "type": "string"
+    },
+    "place": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Place"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "move, instead of target_point: a place relative to units that move; the group follows it as they move (e.g. a reserve 80 m behind the centre)"
     },
     "positions": {
      "anyOf": [
@@ -620,6 +657,19 @@
      "default": null,
      "description": "move: [x, y] in metres - centre of the line or head of the column; omitted with a path = its last node",
      "title": "Target Point"
+    },
+    "target_set": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "attack, instead of target_unit: the name of a unit set (or group) of enemy units; each unit attacks the nearest of them, and the next nearest when that one is gone",
+     "title": "Target Set"
     },
     "target_unit": {
      "anyOf": [
@@ -730,6 +780,53 @@
     "expect"
    ],
    "title": "Lookahead",
+   "type": "object"
+  },
+  "Place": {
+   "description": "A place that follows units as they move: the executor works out the point from their current positions.",
+   "properties": {
+    "distance_m": {
+     "description": "How far from it, in metres",
+     "title": "Distance M",
+     "type": "number"
+    },
+    "of": {
+     "description": "Name of one of your groups, or of a unit set of either side",
+     "title": "Of",
+     "type": "string"
+    },
+    "side": {
+     "description": "behind / front = from its centre, as its units face; left / right = beyond that end of it; toward = from its centre toward the centre of the set named in toward",
+     "enum": [
+      "behind",
+      "front",
+      "left",
+      "right",
+      "toward"
+     ],
+     "title": "Side",
+     "type": "string"
+    },
+    "toward": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "side=toward: the name of the other group or unit set",
+     "title": "Toward"
+    }
+   },
+   "required": [
+    "of",
+    "side",
+    "distance_m"
+   ],
+   "title": "Place",
    "type": "object"
   },
   "UnitGroup": {

@@ -1,7 +1,9 @@
 """Turns the general's Plan into per-unit game orders, several times per second.
 
 Every number (shape, spacing, facing, ranks, path, run) comes from the plan. The executor does the
-geometry - where each unit of a line or column stands - walks units through their waypoints, and
+geometry - where each unit of a line or column stands, and in Attila the point of a place that follows units, the
+target in a named set of enemies and, with no facing in the plan, a front toward the nearest enemies - walks units
+through their waypoints, and
 runs the reflexes the plan switched on for a group, which need a reaction faster than the general
 can re-plan:
   attack_from     go round to the target's left / right / rear, then charge
@@ -45,6 +47,8 @@ ARTILLERY_RANGE_M = 300.0
 FRIENDLY_FIRE_M = 30.0  # a target whose line of fire passes this close to our own siege equipment is not shot at
 FLANK_STANDOFF_M = 45.0  # attack_from: point this far from the target on the chosen side, reached before charging
 FLANK_REACHED_M = 20.0
+PLACE_FOLLOW_M = 20.0  # a group sent to a place that follows units is laid out again when the place moves this far
+FACE_ENEMIES = 3  # with no facing in the plan, an Attila group faces the centre of this many enemies nearest its place
 
 
 def _order_key(g: GroupOrder) -> dict:
@@ -69,6 +73,8 @@ class Executor:
         self.ability_sent: dict[int, float] = {}  # unit -> battle time its special ability was last ordered
         self.ability_key: dict[int, str] = {}  # Attila: unit -> key of the ability last ordered
         self.ability_used: dict[tuple[int, str], float] = {}  # Attila: (unit, timed ability) -> battle time used
+        self.placed: dict[str, tuple[float, float]] = {}  # group -> the point of its place when it was laid out
+        self.by_id: dict[int, Unit] = {}
         from .reflexes import ReflexEngine
 
         self.reflexes = ReflexEngine(start)
@@ -82,7 +88,7 @@ class Executor:
                                      self.flanked, self.homes) - keep)
         else:
             self.slots: dict[int, tuple[float, float]] = {}  # unit -> final position in its group's shape
-            self.facings: dict[int, float] = {}  # unit -> its own facing from the plan's positions
+            self.facings: dict[int, float] = {}  # unit -> its facing on arrival, from the plan's positions or the enemy
             self.paths: dict[int, list[tuple[float, float]]] = {}  # unit -> remaining waypoints (incl. its final slot)
             self.final_sent: set[int] = set()  # units that got the order for their final slot in this plan
             self.targets: dict[int, int] = {}  # unit -> enemy it attacks (may differ from the plan's after on_target_lost)
@@ -111,6 +117,7 @@ class Executor:
     def tick(self, state: State, plan: Plan | None) -> list[Order]:
         ai = self.start.ai_alliance
         by_id = {u.id: u for u in state.units}
+        self.by_id = by_id
         self.foes = [u for u in state.units if u.alliance != ai and u.action not in ("dead", "routing") and u.soldiers > 0]
         out: list[Order] = []
         groups, changed = self.reflexes.effective(state, plan, self.slots)
@@ -248,7 +255,10 @@ class Executor:
     def _attack(self, g: GroupOrder, units: list[Unit], by_id) -> dict[int, Order]:
         out: dict[int, Order] = {}
         for u in units:
-            t = by_id.get(self.targets.get(u.id, g.target_unit)) if g.target_unit is not None else None
+            if g.target_set is not None and g.target_unit is None:
+                t = self._set_target(u, g.target_set, by_id)
+            else:
+                t = by_id.get(self.targets.get(u.id, g.target_unit)) if g.target_unit is not None else None
             if t is not None and t.alliance == self.start.ai_alliance:
                 t = None
             if t is None or t.action in ("dead", "routing") or t.soldiers <= 0:
@@ -279,6 +289,19 @@ class Executor:
                 t = min(clear, key=lambda f: dist(u, f))
             out[u.id] = Attack(unit=u.id, target=t.id, run=g.run, melee=g.attack_type == "melee")
         return out
+
+    def _set_target(self, u: Unit, name: str, by_id) -> Unit | None:
+        """Kept while it fights, so that a charge is not turned aside; then the nearest of the set."""
+        ids = self.reflexes.named.get(name, set())
+        t = by_id.get(self.targets.get(u.id))
+        if t is not None and t.id in ids and t in self.foes:
+            return t
+        alive = [f for f in self.foes if f.id in ids]
+        if not alive:
+            return None
+        t = min(alive, key=lambda f: dist(u, f))
+        self.targets[u.id] = t.id
+        return t
 
     def _fires_over_own_equipment(self, u: Unit, t: Unit) -> bool:
         g = self.start.town_graph
@@ -345,6 +368,8 @@ class Executor:
         pts = [p for p in (g.positions or []) if len(p) >= 2]
         if pts:
             return sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+        if g.place is not None:
+            return self._place_xy(g.place)
         if g.target_point:
             return g.target_point[0], g.target_point[1]
         n = self._graph_node(g.path[-1]) if g.path else None
@@ -371,9 +396,41 @@ class Executor:
             return self._halt(g, units, by_id)
         return {u.id: AttackBuilding(unit=u.id, building=b.id, run=g.run) for u in units}
 
+    def _place_xy(self, p) -> tuple[float, float] | None:
+        """None when no unit of the set is left: the group then halts."""
+        def fighting(name: str) -> list[Unit]:
+            ids = self.reflexes.named.get(name, set())
+            return [u for i in ids if (u := self.by_id.get(i)) is not None and u.soldiers > 0
+                    and u.action not in ("dead", "routing")]
+
+        units = fighting(p.of)
+        if not units:
+            return None
+        cx, cy = centroid(units)
+        if p.side == "toward":
+            other = fighting(p.toward or "")
+            if not other:
+                return None
+            ox, oy = centroid(other)
+            n = math.hypot(ox - cx, oy - cy) or 1.0
+            return cx + (ox - cx) / n * p.distance_m, cy + (oy - cy) / n * p.distance_m
+        h = math.radians(_bearing(sum(math.sin(math.radians(u.heading)) for u in units),
+                                  sum(math.cos(math.radians(u.heading)) for u in units)))
+        fx, fy = math.sin(h), math.cos(h)
+        rx, ry = fy, -fx  # to the right of the way the units face
+        if p.side in ("behind", "front"):
+            d = p.distance_m if p.side == "front" else -p.distance_m
+            return cx + fx * d, cy + fy * d
+        lat = [(u.x - cx) * rx + (u.y - cy) * ry for u in units]
+        end = max(lat) + p.distance_m if p.side == "right" else min(lat) - p.distance_m
+        return cx + rx * end, cy + ry * end
+
     def _move(self, g: GroupOrder, units: list[Unit], by_id) -> dict[int, Order]:
-        if self._target_xy(g) is None:
+        xy = self._target_xy(g)
+        if xy is None:
             return self._halt(g, units, by_id)
+        if g.place is not None and math.dist(xy, self.placed.get(g.name, xy)) > PLACE_FOLLOW_M:
+            self._forget({u.id for u in units})
         if any(u.id not in self.slots for u in units):
             self._layout(g, units)
         orders: dict[int, Order] = {}
@@ -433,11 +490,19 @@ class Executor:
     def _layout(self, g: GroupOrder, units: list[Unit]) -> None:
         """Final positions from the plan's shape / spacing / facing; units in the order of unit_ids."""
         tx, ty = self._target_xy(g)
+        self.placed[g.name] = (tx, ty)
         route = self._route_points(g)
         order = [u for i in g.unit_ids for u in units if u.id == i]
-        # direction the shape faces: the plan's facing, else the direction of the last leg of the march
+        # direction the shape faces: the plan's facing, else (Attila) toward the nearest enemies, sent with the final
+        # move, else the direction of the last leg of the march
         if g.facing_deg is not None:
             facing = g.facing_deg
+        elif self.start.new_bridge and self.foes:
+            near = sorted(self.foes, key=lambda f: math.hypot(f.x - tx, f.y - ty))[:FACE_ENEMIES]
+            ex, ey = centroid(near)
+            facing = _bearing(ex - tx, ey - ty)
+            for u in order:
+                self.facings[u.id] = facing
         else:
             fx, fy = (route[-1] if route else centroid(order))
             facing = _bearing(tx - fx, ty - fy)

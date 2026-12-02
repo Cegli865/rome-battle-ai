@@ -108,6 +108,8 @@ def _short(v) -> str:
         return f"{v:.1f}".rstrip("0").rstrip(".")
     if isinstance(v, list):
         return "[" + ",".join(_short(n) for n in v) + "]"
+    if isinstance(v, dict):
+        return "{" + " ".join(f"{k}={_short(n)}" for k, n in v.items()) + "}"
     return str(v)
 
 

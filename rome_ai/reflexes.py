@@ -258,7 +258,7 @@ class ReflexEngine:
         """The whole order in then replaces the group's: what it leaves out takes the default, not the old value."""
         upd = c.then.model_dump() | {"reflexes": None, "conditions": None, "lookahead": []}
         if upd["task"] == "attack":
-            if upd["target_unit"] is None:
+            if upd["target_unit"] is None and upd["target_set"] is None:
                 if foe is None:
                     return g
                 upd["target_unit"] = foe.id
@@ -321,10 +321,11 @@ def _order_text(r: Reflex | Condition) -> tuple[str, str, bool]:
     if isinstance(r, Condition):
         o = r.then
         what = o.task + (f" ({o.target_point[0]:.0f},{o.target_point[1]:.0f})" if o.task == "move" and o.target_point
-                         else f" #{o.target_unit}" if o.target_unit is not None else "")
+                         else f" #{o.target_unit}" if o.target_unit is not None
+                         else f" '{o.target_set}'" if o.target_set is not None else "")
         if o.use_ability is not None:
             what += f", {o.ability or 'ability'} {'on' if o.use_ability else 'off'}"
-        return "condition", what, o.task == "attack" and o.target_unit is None
+        return "condition", what, o.task == "attack" and o.target_unit is None and o.target_set is None
     o = r.order
     what = o.type + (f" {o.formation}" if o.formation else "") + (
         f" ({o.target_point[0]:.0f},{o.target_point[1]:.0f})" if o.type == "move" and o.target_point else "")

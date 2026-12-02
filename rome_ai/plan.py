@@ -156,6 +156,17 @@ class UnitGroup(BaseModel):
     units: list[int] = Field(description="unit ids, yours or the enemy's; a unit can be in several groups")
 
 
+class Place(BaseModel):
+    """A place that follows units as they move: the executor works out the point from their current positions."""
+
+    of: str = Field(description="Name of one of your groups, or of a unit set of either side")
+    side: Literal["behind", "front", "left", "right", "toward"] = Field(
+        description="behind / front = from its centre, as its units face; left / right = beyond that end of it; "
+                    "toward = from its centre toward the centre of the set named in toward")
+    distance_m: float = Field(description="How far from it, in metres")
+    toward: str | None = Field(default=None, description="side=toward: the name of the other group or unit set")
+
+
 class GroupOrder(BaseModel):
     model_config = ConfigDict(json_schema_extra=_require_attack_type)
 
@@ -191,6 +202,12 @@ class GroupOrder(BaseModel):
                                                              "through in order, e.g. ['G4', '85', '79', 'P'] or "
                                                              "['W27', 'T5w', '51', 'P']; used instead of waypoints")
     target_unit: int | None = Field(default=None, description="attack: enemy unit id")
+    target_set: str | None = Field(
+        default=None, description="attack, instead of target_unit: the name of a unit set (or group) of enemy units; "
+                                  "each unit attacks the nearest of them, and the next nearest when that one is gone")
+    place: Place | None = Field(
+        default=None, description="move, instead of target_point: a place relative to units that move; the group "
+                                  "follows it as they move (e.g. a reserve 80 m behind the centre)")
     attack_from: Literal["front", "left", "right", "rear"] = Field(
         default="front", description="attack: side of the target to hit (its own left/right/rear, from the way it "
                                      "faces); for left/right/rear the units first go round to that side, then charge")
@@ -267,7 +284,8 @@ class GroupOrder(BaseModel):
 # outputs take no recursive schema.
 CONDITION_ORDER_FIELDS = ("task", "target_point", "shape", "spacing_m", "positions", "facing_deg", "ranks", "waypoints",
                           "target_unit", "attack_from", "on_target_lost", "engage_within_m", "keep_range_m", "run",
-                          "attack_type", "fire_at_will", "use_ability", "ability", "ability_enemy_within_m")
+                          "attack_type", "fire_at_will", "use_ability", "ability", "ability_enemy_within_m",
+                          "target_set", "place")
 ConditionOrder = create_model(
     "ConditionOrder", __config__=ConfigDict(json_schema_extra=_require_attack_type),
     **{n: (f.annotation, copy.copy(f)) for n, f in GroupOrder.model_fields.items() if n in CONDITION_ORDER_FIELDS})
@@ -344,11 +362,12 @@ ROME_ONLY_FIELDS = {
 ROME_ONLY_VALUES = {("GroupOrder", "task"): ["attack_building", "withdraw"],
                     ("ConditionOrder", "task"): ["attack_building", "withdraw"]}
 ROME_ONLY_MODELS = ["RouteRequest", "Reflex", "ReflexOrder", "Target", "Event"]
-# Attila names each ability by its key, as a unit can have several, answers with changes only (apply_patch), and gives
-# its conditional orders as conditions.
-ATTILA_ONLY_FIELDS = {"Plan": ["remove_groups"], "GroupOrder": ["ability", "conditions"], "ReflexOrder": ["ability"],
+# Attila names each ability by its key, as a unit can have several, answers with changes only (apply_patch), gives
+# its conditional orders as conditions, and can name targets and places by the units they follow.
+ATTILA_ONLY_FIELDS = {"Plan": ["remove_groups"],
+                      "GroupOrder": ["ability", "conditions", "target_set", "place"], "ReflexOrder": ["ability"],
                       "Lookahead": ["condition"]}
-ATTILA_ONLY_MODELS = ["Condition", "ConditionOrder"]
+ATTILA_ONLY_MODELS = ["Condition", "ConditionOrder", "Place"]
 ATTILA_DESCRIPTIONS = {
     ("Plan", "note"): "A short note (1-3 sentences) to yourself - your whole memory of this battle, as the next report "
                       "shows only this note: what you are trying over the next minute, what the enemy keeps doing, "
@@ -360,6 +379,8 @@ ATTILA_DESCRIPTIONS = {
     ("Plan", "unit_groups"): "Optional named sets of units of either side, for the watch and enemies of conditions "
                              "(e.g. 'enemy cavalry', 'right flank'); a unit can be in several. Kept until you give a "
                              "set of the same name",
+    ("GroupOrder", "facing_deg"): "move: direction the front faces on arrival, degrees, 0 = north (+y), 90 = east; "
+                                  "omitted = toward the enemy units nearest to the place",
     ("GroupOrder", "use_ability"): "true: units of the group switch on the ability named in ability, as soon as it is "
                                    "ready; false: switch a formation off (timed abilities run out by themselves)",
     ("GroupOrder", "ability_enemy_within_m"): "With use_ability=true: use it only once the nearest enemy is closer "
