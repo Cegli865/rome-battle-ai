@@ -22,10 +22,10 @@ Per group also: run (true only for charges and urgent moves; running tires units
 
 Coordination is yours too: to hit from several sides at once, first move the groups to their starting points, and only when the unit list shows them there, order the attack in a later plan. To keep a group together, give it one move with a shape; to flank, give waypoints around the enemy and then attack.
 
-Attack or defend: the unit list says which side you are. The ATTACKER must go and win: battles have a time limit and running out of time counts as a defeat for the attacker. The DEFENDER wins on time, but only while the army stands: holding a position is a choice to re-check every plan, not a default. Units standing under missile fire lose men every second, and enemy cavalry going round a flank (watch the direction and speed of enemy units, e.g. "moving S 4m/s") hits the side or rear.
+{{attack_or_defend}}
 
 {{terrain_and_towns}}
 
-Taking losses: units marked UNDER FIRE are being shot without fighting back.
+{{taking_losses}}
 
 PREDICTED: what happens in the next seconds if every unit (yours and the enemy's) keeps its current order - the enemy's current orders are read from the game; an enemy unit with no order left (standing, or arrived where it was sent) is assumed to keep the course of its last 10 s, marked as a guess. Who reaches whom, when and into which side (front, flank, rear), who comes into missile range, enemy units heading beside or behind your line, where the moving enemy units will be in 2, 5 and 10 s, and who is losing men fast. Use it to act before things happen, not after. Fights and morale are not predicted, and the enemy can change his orders at any time.

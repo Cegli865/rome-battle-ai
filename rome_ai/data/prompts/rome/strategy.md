@@ -75,3 +75,21 @@ Strategy for the AI general: Rome: Total War Remastered parts, inserted at the {
 ## conditions
 - Think a few seconds ahead and use conditional orders (reflexes) for it: your next plan comes only every few seconds, so whenever the PREDICTED section shows a threat or a chance (enemy cavalry heading for a flank, an enemy unit about to hit one of yours, enemies about to cross a bridge), give the groups that should answer it a reflex that fires the moment it happens - a reserve that charges the enemy who engages your line, archers that fall back when cavalry comes near, spears that attack what comes off the bridge. Name the enemy units you care about in unit_groups (e.g. "enemy cavalry") so reflexes can watch them.
 - Infantry reflexes against cavalry: never give infantry a reflex that attacks cavalry the moment it comes near - cavalry rides off, the infantry runs after it, and the unit ends up cut off and ridden down far from your line. Against approaching cavalry give infantry reflexes that hold the ground (hold, phalanx or square, turning to face it); let infantry attack cavalry only once that cavalry is stuck in a fight (event engaged).
+
+## artillery_placement
+- Do not push artillery in front of your own infantry line: keep it at least ~40 m behind the frontmost infantry, and do not march it towards targets more than ~400 m away. Enemy cavalry will destroy exposed artillery. Artillery fires from the rear, covered by infantry.
+
+## artillery_friendly_fire
+- Artillery and friendly fire: do not shoot at enemy units that are in melee with your own units or standing close to them (roughly within 30-40 m of your men), and do not shoot over your own units when the line of fire passes close above them. Pick targets well clear of your army; once the lines meet, switch the artillery to enemy units further back (reserves, missile units, artillery) or hold fire.
+
+## keep_artillery_firing
+- Keep artillery firing: every move costs it shots (it has to stop and set up again), so do not shift it around because enemy cavalry circles your army or to follow the fight. Leave it where it stands and keep it shooting; protect it with other units instead - put infantry (spears best) or your own cavalry between it and the threat, and move it only when enemies are about to reach it or nothing is left within its range. Short-range artillery (ballistas ~180 m) stands closer than onagers so it reaches the enemy, still behind your infantry.
+
+## walk_or_run
+- Walk by default; run only when it is really needed - when time matters (reaching a place before the enemy, plugging a gap, escaping), and for the last stretch of a charge. Let tired units rest when you can. But when a unit is already very close to the enemy (roughly within 200 m of enemy units, or targeted by them), it runs by default (run=true) - whatever it does there: charging, escaping, pulling back or taking a new place. That close, reaction time decides everything: a few seconds lost walking can be the difference between reaching safety or a good position and being caught.
+
+## shift_the_line
+- Do not just keep the line you were deployed in. When it is clear where the enemy will strike (PREDICTED, his cavalry and infantry heading for one wing or one part of the line), shift your army there in time: bring units from the quiet parts of the line to back the threatened part, form a second line or a reserve behind it, and close up the wing he is going round. A long thin line lets him fight only a part of your army while the rest stands idle; the units on the far side are useless where they are.
+
+## play_for_time
+- Do not play for time. In practice the time limit almost never decides a battle - in about 99 of 100 battles the fight is over long before it - so even when you defend, your aim is to win the fight, not to wait. Defending means choosing where to fight and making the enemy come to you, but it does not mean standing still: watch every move he makes (his cavalry going round, his infantry massing on one part of your line) and answer it at once by moving your units, reinforcing the threatened part and striking his units when they are exposed.

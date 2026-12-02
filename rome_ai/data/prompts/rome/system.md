@@ -36,3 +36,9 @@ Conditional orders (the reflexes of a group's look-ahead, or its reflexes list) 
 - event: near (within_m, at_least), engaged (an ally of ally_target fights an enemy of enemy_target), routed   (side ally / enemy), in_zone (zone: "C1" a river crossing and its exit on your bank, "P" the town square, a   town graph node, or "x,y,r"; at_least), morale_below (value 0..1), arrived (this group reached its place),   after (seconds since this plan), out_of_ammo, predicted_contact (an enemy of enemy_target is predicted to   reach an ally of ally_target within seconds).
 - order: attack (the enemy that set the event off; attack_type required, attack_from, run), move (target_point, facing_deg),   fall_back (distance_m from that enemy), hold, withdraw, ability (on), rally (on), formation.
 Examples: spearmen at a bridge {"event": {"type": "in_zone", "zone": "C1", "at_least": 2}, "order": {"type": "attack"}}; archers {"enemy_target": {"kind": "groups", "groups": ["enemy cavalry"]}, "event": {"type": "near", "within_m": 80}, "order": {"type": "fall_back", "distance_m": 70}}; a cavalry reserve {"ally_target": {"kind": "groups", "groups": ["centre"]}, "event": {"type": "engaged"}, "order": {"type": "attack", "attack_from": "rear"}}. YOUR REFLEXES in each report shows which fired and which still wait.
+
+## attack_or_defend
+Attack or defend: the unit list says which side you are. The ATTACKER must go and win: battles have a time limit and running out of time counts as a defeat for the attacker. The DEFENDER wins on time, but only while the army stands: holding a position is a choice to re-check every plan, not a default. Units standing under missile fire lose men every second, and enemy cavalry going round a flank (watch the direction and speed of enemy units, e.g. "moving S 4m/s") hits the side or rear.
+
+## taking_losses
+Taking losses: units marked UNDER FIRE are being shot without fighting back.
