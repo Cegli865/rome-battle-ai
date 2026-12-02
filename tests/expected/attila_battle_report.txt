@@ -1,5 +1,6 @@
 Battle time 42s. YOU ARE THE DEFENDER - but battles are almost never decided by the time limit: win the fight, and answer every move the enemy makes.
 Your army centre (0,320); enemy centre (80,-90), 418m to the S.
+GROUND: your army stands at 12 m on average, his at 2 m - YOU STAND 10 m HIGHER.
 
 ARMY BALANCE (in men; unit quality is not counted):
   CAVALRY: about even - a cavalry fight is even (80 vs 80 men)
@@ -7,11 +8,11 @@ ARMY BALANCE (in men; unit quality is not counted):
 
 YOUR UNITS (3 fighting):
   #20101 (0,340) 80/80 m90 steady winded front 28m facing 180°; foe #10101 442m S
-  #20102 (-60,300) 160/160 m90 steady front 20m form_shield_screen ON (CANNOT MOVE) facing 180°; foe #10101 400m S 10m lower
+  #20102 (-60,300) h12 160/160 m90 steady front 20m form_shield_screen ON (CANNOT MOVE) facing 180°; foe #10101 400m S
   #20103 (60,320) 120/120 m90 steady UNDER FIRE ammo 40% front 30m precision_shot ON facing 180°; foe #10102 424m S
 
 ENEMY UNITS (2 fighting):
-  #10101 (-40,-100) 160/160 m90 eager moving facing 0°; foe #20102 400m N 10m higher
+  #10101 (-40,-100) h2 160/160 m90 eager moving facing 0°; foe #20102 400m N
   #10102 (200,-80) 80/80 m90 shaken running facing 315°; foe #20103 424m N
 
 Give the updated plan.
@@ -20,6 +21,7 @@ Give the updated plan.
 
 Battle time 42s. YOU ARE THE DEFENDER - but battles are almost never decided by the time limit: win the fight, and answer every move the enemy makes.
 Your army centre (0,320); enemy centre (80,-90), 418m to the S.
+GROUND: your army stands at 12 m on average, his at 2 m - YOU STAND 10 m HIGHER.
 
 ARMY BALANCE (in men; unit quality is not counted):
   CAVALRY: about even - a cavalry fight is even (80 vs 80 men)
@@ -27,11 +29,11 @@ ARMY BALANCE (in men; unit quality is not counted):
 
 YOUR UNITS (3 fighting):
   #20101 (0,340) 80/80 m90 steady winded front 28m facing 180°; foe #10101 442m S
-  #20102 (-60,300) 160/160 m90 steady front 20m form_shield_screen ON (CANNOT MOVE) facing 180°; foe #10101 400m S 10m lower
+  #20102 (-60,300) h12 160/160 m90 steady front 20m form_shield_screen ON (CANNOT MOVE) facing 180°; foe #10101 400m S
   #20103 (60,320) 120/120 m90 steady UNDER FIRE ammo 40% front 30m precision_shot ON facing 180°; foe #10102 424m S
 
 ENEMY UNITS (2 fighting):
-  #10101 (-40,-100) 160/160 m90 eager moving facing 0°; foe #20102 400m N 10m higher
+  #10101 (-40,-100) h2 160/160 m90 eager moving facing 0°; foe #20102 400m N
   #10102 (200,-80) 80/80 m90 shaken running facing 315°; foe #20103 424m N
 
 YOUR ORDERS IN FORCE (in force for 2 s - units may not have moved on it yet; that is not a sign it failed):

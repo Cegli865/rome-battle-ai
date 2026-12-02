@@ -19,7 +19,8 @@ UNDER_FIRE_NO_ENEMY_WITHIN = 40.0  # m; losses with no enemy this close = missil
 # Naval, Withdraw (in that order; seen in logs: 0 ambush, 2 field battle, 3 siege, 4 sally)
 BATTLE_SUCCESSFUL_AMBUSH = 0
 MOVING_MPS = 0.7  # slower than this counts as standing
-HEIGHT_NOTED_M = 3.0  # a smaller height difference to the nearest foe is not worth a word
+LEVEL_M = 3.0  # armies whose mean heights differ by less stand about level
+FLAT_SLOPE = 0.02  # a fitted rise below 2 m in 100 m is about flat
 FAR_M = 300.0  # Attila: enemy units this far from all of ours that stand or move together share one line
 TOGETHER_M = 60.0
 SAME_COURSE_DEG = 30.0
@@ -155,13 +156,12 @@ def _line(u: Unit, enemies: list[Unit], lost: int = 0, stuck: bool = False,
     """rostered: the briefing lists the unit's name, kind and missile range, so the line leaves them out."""
     e = nearest(u, enemies)
     who = f"#{u.id}" if rostered else f"#{u.id} {u.name} {_kind(u)}"
-    s = f"{who} ({u.x:.0f},{u.y:.0f}) " + _cond(u, lost, dist(u, e) if e is not None else 1e9, stuck, goal, velocity)
+    h = f" h{u.elevation:.0f}" if u.elevation is not None else ""
+    s = f"{who} ({u.x:.0f},{u.y:.0f}){h} " + _cond(u, lost, dist(u, e) if e is not None else 1e9, stuck, goal, velocity)
     if friends is not None:
         s += _chant_reach(u, enemies, friends)
     if e is not None:
         s += f"; foe #{e.id} {dist(u, e):.0f}m {compass(e.x - u.x, e.y - u.y)}"
-        if u.elevation is not None and e.elevation is not None and abs(e.elevation - u.elevation) >= HEIGHT_NOTED_M:
-            s += f" {abs(e.elevation - u.elevation):.0f}m {'higher' if e.elevation > u.elevation else 'lower'}"
     from .units_db import machines, missile_range
 
     rng = missile_range(u.name)
@@ -240,6 +240,40 @@ def _balance(mine: list[Unit], theirs: list[Unit]) -> list[str]:
     return out
 
 
+def _ground(mine: list[Unit], theirs: list[Unit]) -> list[str]:
+    """Attila: who stands higher and which way the ground rises, from the heights under the units, in words: a model
+    read a bare height difference to the nearest foe as its own unit's advantage, and took low ground for high."""
+    a, b = ([u for u in us if u.elevation is not None] for us in (mine, theirs))
+    if not a or not b:
+        return []
+    ha, hb = (sum(u.elevation for u in us) / len(us) for us in (a, b))
+    who = ("you stand about level" if abs(hb - ha) < LEVEL_M else
+           f"HE STANDS {hb - ha:.0f} m HIGHER" if hb > ha else f"YOU STAND {ha - hb:.0f} m HIGHER")
+    s = f"GROUND: your army stands at {ha:.0f} m on average, his at {hb:.0f} m - {who}."
+    rise = _rise(a + b)
+    if rise is not None:
+        s += (" Where the units stand the ground is about flat." if math.hypot(*rise) < FLAT_SLOPE else
+              f" Where the units stand the ground rises toward the {compass(*rise)}, about "
+              f"{math.hypot(*rise) * 100:.0f} m in 100 m.")
+    return [s]
+
+
+def _rise(units: list[Unit]) -> tuple[float, float] | None:
+    """Metres of height per metre east and north of the plane fitted to the units' heights; None when the units stand
+    in one line, which gives no plane."""
+    cx, cy = centroid(units)
+    ch = sum(u.elevation for u in units) / len(units)
+    sxx = sum((u.x - cx) ** 2 for u in units)
+    syy = sum((u.y - cy) ** 2 for u in units)
+    sxy = sum((u.x - cx) * (u.y - cy) for u in units)
+    sxh = sum((u.x - cx) * (u.elevation - ch) for u in units)
+    syh = sum((u.y - cy) * (u.elevation - ch) for u in units)
+    det = sxx * syy - sxy ** 2
+    if det <= 1e-3 * (sxx + syy) ** 2:
+        return None
+    return (sxh * syy - syh * sxy) / det, (syh * sxx - sxh * sxy) / det
+
+
 def _off_field(state: State, ai: int, own: bool) -> list[str]:
     """Units that are not on the battlefield: reinforcements still to come, or units that have left it."""
     us = [u for u in state.off_field if (u.alliance == ai) == own]
@@ -267,13 +301,13 @@ UNIT_LEGEND = (
     "moving in and its speed (it can differ from facing, e.g. a unit backing away). Degrees: 0 = north, 90 = east, "
     "180 = south, 270 = west, clockwise - the same as facing_deg in your plan."
 )
-ATTILA_UNIT_LEGEND = UNIT_LEGEND.replace("Unit lines: #id name kind (x,y)", "Unit lines: #id (x,y)").replace(
+ATTILA_UNIT_LEGEND = UNIT_LEGEND.replace("Unit lines: #id name kind (x,y)", "Unit lines: #id (x,y) hHEIGHT").replace(
     "range = the reach of the unit's missile weapon and how many enemies are within it (OUT OF RANGE = none). ",
     "N enemies in range = how many enemies are within the unit's missile range (OUT OF RANGE = none). ") + (
-    " foe ... Nm higher / lower = how much higher or lower that enemy stands than the unit (shown from 3 m). The name, "
-    "kind and missile range of each unit are in UNITS; a unit missing from UNITS has them in its line. Enemy units "
-    f"more than {FAR_M:.0f} m from all of yours that stand or move together share one line: their ids, their centre, "
-    "their men, how they move, and your unit nearest to their centre.")
+    " hHEIGHT = the height of the ground under the unit in metres: of two units, the one with the bigger number stands "
+    "higher. The name, kind and missile range of each unit are in UNITS; a unit missing from UNITS has them in its line. Enemy units "
+    f"more than {FAR_M:.0f} m from all of yours that stand or move together share one line: their ids, their centre and "
+    "mean height, their men, how they move, and your unit nearest to their centre.")
 
 
 def _far_together(start: BattleStart, theirs: list[Unit], mine: list[Unit], state: State) -> list[list[Unit]]:
@@ -305,7 +339,9 @@ def _together_line(units: list[Unit], mine: list[Unit], state: State) -> str:
     vs = [state.velocity.get(u.id) or (0.0, 0.0) for u in units]
     vx, vy = sum(v[0] for v in vs) / len(vs), sum(v[1] for v in vs) / len(vs)
     motion = f"moving {bearing(vx, vy)}° {math.hypot(vx, vy):.0f}m/s" if math.hypot(vx, vy) >= MOVING_MPS else "standing"
-    s = (f"{','.join(f'#{u.id}' for u in units)} together around ({cx:.0f},{cy:.0f}): "
+    hs = [u.elevation for u in units if u.elevation is not None]
+    h = f" h{sum(hs) / len(hs):.0f}" if hs else ""
+    s = (f"{','.join(f'#{u.id}' for u in units)} together around ({cx:.0f},{cy:.0f}){h}: "
          f"{sum(u.soldiers for u in units)}/{sum(u.max_soldiers for u in units)} men, {motion}")
     if mine:
         m = min(mine, key=lambda m: dist_xy(m.x, m.y, cx, cy))
@@ -546,6 +582,7 @@ def describe(start: BattleStart, state: State, terrain=None, static: bool = True
     if static and start.map.notes:
         lines.append(f"Terrain: {start.map.notes}")
     if start.game == "attila":
+        lines += _ground(mine_alive, theirs_alive)
         lines += _balance(mine_alive, theirs_alive)
 
     lines.append(f"\nYOUR UNITS ({len(mine_alive)} fighting):")

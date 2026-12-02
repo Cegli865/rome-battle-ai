@@ -115,10 +115,16 @@ class AttilaPrompt(Prompt):
                         for i, x in ((10103, 0.0), (10104, 40.0), (10105, 80.0), (10106, 120.0))]
         state.velocity = {10103: (0.0, 2.0), 10104: (0.3, 2.0), 10105: (0.0, 2.1), 10106: (2.0, 0.0)}
         report = _user_message(start, state, None)
-        self.assertIn("  #10103,#10104,#10105 together around (40,-400): 300/480 men, moving 3° 2m/s; "
+        self.assertIn("  #10103,#10104,#10105 together around (40,-400) h2: 300/480 men, moving 3° 2m/s; "
                       "your nearest #20102 ", report)
         self.assertIn("  #10106 (120,-400) ", report)  # another course
         self.assertIn("  #10101 (-40,-100) ", report)
+
+    def test_ground_says_who_stands_higher_and_where_it_rises(self):
+        start, state = self.battle()
+        state.units = [u.model_copy(update={"elevation": 100 + u.x / 10}) for u in state.units]
+        self.assertIn("\nGROUND: your army stands at 100 m on average, his at 108 m - HE STANDS 8 m HIGHER. Where the "
+                      "units stand the ground rises toward the E, about 10 m in 100 m.\n", _user_message(start, state, None))
 
 
 class PromptFiles(unittest.TestCase):
