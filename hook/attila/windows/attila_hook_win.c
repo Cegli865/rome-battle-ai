@@ -83,6 +83,7 @@ static const uint32_t BATTLE_ENV_CTOR_SITES[] = {0x2d21adu, 0x30af0cu};
                                         * timer that holds at 49 while the units touch and runs out about 5 s after */
 #define MELEE_ENTRY_SIZE 16u
 #define MELEE_MAX 64
+#define MELEE_RETURNED 16 /* Lua guarantees a C function only 20 free stack slots */
 
 /* The copy of the unit's current order. The player's orders and the script's attack_unit fill it alike, the moment the
  * order is given, so it shows a charge before contact. */
@@ -320,20 +321,24 @@ static int __cdecl l_ability(void *L) {
     return 2;
 }
 
-/* rome_ai_melee(unit): the engine address of an enemy unit in melee contact with the unit, as rome_ai_morale gives
- * it, or nothing when the unit is not in melee. */
+/* rome_ai_melee(unit): the engine addresses of the enemy units in melee contact with the unit, as rome_ai_morale gives
+ * them, or nothing when the unit is not in melee. The list is not ordered by distance. */
 static int __cdecl l_melee(void *L) {
     const uint8_t *unit = engine_object(L);
     if (!unit || !readable(unit + OFF_UNIT_MELEE_COUNT, OFF_UNIT_MELEE_ENTRIES + 4 - OFF_UNIT_MELEE_COUNT)) return 0;
     int32_t n = *(const int32_t *)(unit + OFF_UNIT_MELEE_COUNT);
     const uint8_t *entries = *(const uint8_t *const *)(unit + OFF_UNIT_MELEE_ENTRIES);
-    if (n <= 0 || n > MELEE_MAX || !entries || !readable(entries, MELEE_ENTRY_SIZE)) return 0;
-    uintptr_t foe = *(const uint32_t *)entries;
-    if (!foe) return 0;
-    char addr[16];
-    int k = snprintf(addr, sizeof addr, "%08lx", (unsigned long)foe);
-    lua_pushlstring(L, addr, (size_t)k);
-    return 1;
+    if (n <= 0 || n > MELEE_MAX || !entries || !readable(entries, (size_t)n * MELEE_ENTRY_SIZE)) return 0;
+    int pushed = 0;
+    for (int32_t i = 0; i < n && pushed < MELEE_RETURNED; i++) {
+        uintptr_t foe = *(const uint32_t *)(entries + i * MELEE_ENTRY_SIZE);
+        if (!foe) continue;
+        char addr[16];
+        int k = snprintf(addr, sizeof addr, "%08lx", (unsigned long)foe);
+        lua_pushlstring(L, addr, (size_t)k);
+        pushed++;
+    }
+    return pushed;
 }
 
 /* rome_ai_attack(unit): the engine address of the enemy unit that the unit's current order attacks, as rome_ai_morale

@@ -10,7 +10,7 @@
 --   rome_ai_defends(alliance)  whether the alliance defends in this battle, or nil
 --   rome_ai_general(army)  the engine address of the army's general's unit, or nil
 --   rome_ai_battle_type()  0 land, 6 siege, 9 minor settlement, 11 naval, or nil
---   rome_ai_melee(unit)   the engine address of an enemy unit in melee contact with the unit, or nil
+--   rome_ai_melee(unit)   the engine addresses of the enemy units in melee contact with the unit, or nothing
 --   rome_ai_attack(unit)  the engine address of the unit its current order attacks and whether the attack is
 --                         ranged, or nil
 --   rome_ai_connected()   whether the server is connected
@@ -318,6 +318,21 @@ local function action(unit, foe)
     return "idle"
 end
 
+local seen_at = {} -- engine address -> { x, z } in the last state
+
+-- Of the units in melee contact, the nearest: the engine lists them in no useful order, so the first can be a unit
+-- 35 m away while the unit fights another at 5 m.
+local function nearest(x, z, ...)
+    local best, best_d
+    for i = 1, select("#", ...) do
+        local addr = select(i, ...)
+        local p = seen_at[addr]
+        local d = p and (p[1] - x) ^ 2 + (p[2] - z) ^ 2 or math.huge
+        if not best or d < best_d then best, best_d = addr, d end
+    end
+    return best
+end
+
 local function unit_json(side, army, index, unit, general_addr)
     local category, cls, game_class = classify(unit)
     local id = unit_id(side, army, unit, index)
@@ -330,6 +345,8 @@ local function unit_json(side, army, index, unit, general_addr)
         morale = try(unit, "is_routing") and 0 or 1
     end
     local pos = try(unit, "position")
+    local x, z = try(pos, "get_x") or 0, try(pos, "get_z") or 0
+    if addr then seen_at[addr] = { x, z } end
     local range = try(unit, "missile_range")
     local fatigue, label = rome_ai_fatigue(unit)
     local ammo_start = try(unit, "starting_ammo")
@@ -337,8 +354,11 @@ local function unit_json(side, army, index, unit, general_addr)
     local keys = abilities(id, unit)
     local active, formation
     if keys then active, formation = rome_ai_ability(unit) end
-    local foe = rome_ai_melee(unit)
-    local aim, ranged = rome_ai_attack(unit)
+    local foe = nearest(x, z, rome_ai_melee(unit))
+    local act = action(unit, foe)
+    local aim, ranged
+    -- a routing unit keeps its last order in the engine, but no longer follows it
+    if act ~= "routing" then aim, ranged = rome_ai_attack(unit) end
     local target = foe or aim
     return json_object({
         { "id", id },
@@ -347,8 +367,8 @@ local function unit_json(side, army, index, unit, general_addr)
         { "category", category },
         { "class", cls },
         { "game_class", game_class },
-        { "x", try(pos, "get_x") or 0 },
-        { "y", try(pos, "get_z") or 0 },
+        { "x", x },
+        { "y", z },
         { "heading", try(unit, "bearing") or 0 }, -- degrees, 0 = +z, clockwise: the protocol's convention
         { "soldiers", try(unit, "number_of_men_alive") or 0 },
         { "max_soldiers", try(unit, "initial_number_of_men") or 0 },
@@ -363,7 +383,7 @@ local function unit_json(side, army, index, unit, general_addr)
         { "abilities", keys or nil },
         { "ability_active", active and active ~= 0 },
         { "special_formation", formation },
-        { "action", action(unit, foe) },
+        { "action", act },
         { "target", target and ids[target] }, -- none in the first state, before the enemy has an id
         { "order_melee", aim and not ranged or nil },
     }), id, category
