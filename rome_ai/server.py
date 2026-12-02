@@ -80,6 +80,7 @@ class BattleSession:
         self.goal_since: dict[int, tuple[tuple[float, float], float]] = {}  # unit -> (move goal, battle time set)
         self.seen_on_field: set[int] = set()  # units that have been on the battlefield in this battle
         self.logged_reflexes: set[tuple[str, str, float]] = set()  # (group, reflex, battle time it fired)
+        self.speeds: dict[str, list[float]] = {}  # Attila: unit type -> [walk, run] m/s, the fastest seen
         self.sides_checked = False
 
     def on_battle_start(self, msg: BattleStart) -> None:
@@ -88,6 +89,7 @@ class BattleSession:
         self.goal_since = {}
         self.seen_on_field = set()
         self.logged_reflexes = set()
+        self.speeds = {}
         self.sides_checked = False  # every battle: the hook's attacker flag is unreliable in sieges
         self.positions.clear()
         msg.game = self.game
@@ -257,6 +259,18 @@ class BattleSession:
                     and ((u.x - old[u.id][0]) ** 2 + (u.y - old[u.id][1]) ** 2) ** 0.5 < STUCK_PROGRESS_M):
                 msg.stuck.add(u.id)
 
+    def _infer_speeds(self, msg: State) -> None:
+        """The Attila script sends no speeds: a type walks and runs as fast as it was seen to in this battle."""
+        for u in msg.units:
+            v = msg.velocity.get(u.id)
+            if v is not None and u.action in ("moving", "running"):
+                seen = self.speeds.setdefault(u.name, [0.0, 0.0])
+                k = 1 if u.action == "running" else 0
+                seen[k] = max(seen[k], math.hypot(*v))
+        for u in msg.units:
+            walk, run = self.speeds.get(u.name, (0.0, 0.0))
+            u.walk_speed, u.run_speed = u.walk_speed or walk, u.run_speed or run
+
     async def on_state(self, msg: State) -> None:
         # units not on the battlefield (reinforcements still to come, or withdrawn) stand at a placeholder
         # position: keep them out of everything, the general only gets a list of them
@@ -283,6 +297,8 @@ class BattleSession:
         self._check_sides(msg)
         self._track_losses(msg)
         self._track_stuck(msg)
+        if self.game == "attila":
+            self._infer_speeds(msg)  # after _track_stuck, which works out the velocities
         self.state = msg
         if self.fallback:  # the game's AI is commanding; don't fight it with our orders
             return
