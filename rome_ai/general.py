@@ -20,7 +20,7 @@ from typing import Protocol
 
 from .describe import describe
 from .geometry import alive, centroid, dist, nearest
-from .plan import GroupOrder, Lookahead, Plan, plan_schema
+from .plan import ROME_ONLY_FIELDS, GroupOrder, Lookahead, Plan, plan_schema
 
 # the rule-based general does not look ahead: the required look-ahead entries say so
 NO_LOOKAHEAD = [Lookahead(in_s=t, expect="(rule-based general: no look-ahead)") for t in (2, 5, 10)]
@@ -82,6 +82,35 @@ def _ensure_briefing(start: BattleStart, state: State) -> None:
         start.briefing = describe_static(start, state)
 
 
+# The look-ahead and the conditions are left out: the conditions are listed, with their state, in YOUR CONDITIONS.
+HIDDEN_ORDER_FIELDS = {"name", "unit_ids", "task", "target_unit", "target_point", "lookahead", "reflexes", "conditions",
+                       *ROME_ONLY_FIELDS["GroupOrder"]}
+
+
+def _orders_in_force(plan: Plan) -> str:
+    """One line for each group, in place of the plan's JSON, which repeats every key and the look-ahead texts."""
+    lines = [f"  intent: {plan.intent}"]
+    for g in plan.groups:
+        head = g.task + (f" #{g.target_unit}" if g.target_unit is not None else "") + (
+            f" to {_short(g.target_point)}" if g.target_point else "")
+        rest = g.model_dump(exclude_defaults=True, exclude=HIDDEN_ORDER_FIELDS)
+        lines.append(f"  '{g.name}' {','.join(f'#{i}' for i in g.unit_ids)}: {head}"
+                     + "".join(f" {k}={_short(v)}" for k, v in rest.items()))
+    for s in plan.unit_groups or []:
+        lines.append(f"  unit set '{s.name}': {','.join(f'#{i}' for i in s.units)}")
+    return "\n".join(lines)
+
+
+def _short(v) -> str:
+    if isinstance(v, bool):
+        return json.dumps(v)
+    if isinstance(v, float):
+        return f"{v:.1f}".rstrip("0").rstrip(".")
+    if isinstance(v, list):
+        return "[" + ",".join(_short(n) for n in v) + "]"
+    return str(v)
+
+
 def _user_message(start: BattleStart, state: State, previous: Plan | None) -> str:
     _ensure_briefing(start, state)
     msg =describe(start, state, start.terrain, static=start.briefing is None)
@@ -95,8 +124,11 @@ def _user_message(start: BattleStart, state: State, previous: Plan | None) -> st
         age = f" (in force for {state.t - state.plan_since:.0f} s" + (
             " - units may not have moved on it yet; that is not a sign it failed)" if state.t - state.plan_since < 6 else ")"
         ) if state.plan_since is not None and state.t >= state.plan_since else ""
-        title = "YOUR ORDERS IN FORCE" if start.new_bridge else "YOUR CURRENT PLAN"
-        msg += f"\n\n{title}{age}:\n" + previous.model_dump_json(indent=None, exclude_defaults=True, exclude={"note"})
+        if start.new_bridge:
+            msg += f"\n\nYOUR ORDERS IN FORCE{age}:\n" + _orders_in_force(previous)
+        else:
+            msg += f"\n\nYOUR CURRENT PLAN{age}:\n" + previous.model_dump_json(indent=None, exclude_defaults=True,
+                                                                              exclude={"note"})
         if start.new_bridge:
             ordered = {i for g in previous.groups for i in g.unit_ids}
             idle = [u.id for u in state.units if u.alliance == start.ai_alliance and u.id not in ordered
