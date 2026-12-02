@@ -19,7 +19,7 @@ class CountingGeneral:
     def __init__(self) -> None:
         self.calls = 0
 
-    async def plan(self, start: BattleStart, state: State, previous: Plan | None) -> Plan:
+    async def plan(self, start: BattleStart, state: State, previous: Plan | None, message: str) -> Plan:
         self.calls += 1
         return Plan(intent="", note="", groups=[])
 

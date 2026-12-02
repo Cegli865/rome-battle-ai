@@ -480,7 +480,7 @@ class BattleSession:
 
                 prompt = _user_message(self.start, self.state, self.plan)
                 prompt_state = _full_dump(self.state)
-                plan = await self.general.plan(self.start, self.state, self.plan)
+                plan = await self.general.plan(self.start, self.state, self.plan, prompt)
             except Exception as e:  # keep the last plan; the executor keeps acting on it
                 log.warning("general failed: %s", e)
                 self._log_event("plan_error", error=str(e), why=why, stream=getattr(self.general, "last_stream", None))

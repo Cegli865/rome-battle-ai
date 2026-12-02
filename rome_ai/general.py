@@ -35,7 +35,9 @@ class General(Protocol):
     rules: str  # game rules
     strategy: str  # tactical advice
 
-    async def plan(self, start: BattleStart, state: State, previous: Plan | None) -> Plan: ...
+    async def plan(self, start: BattleStart, state: State, previous: Plan | None, message: str) -> Plan:
+        """message: the report built from start, state and previous (see _user_message)."""
+        ...
 
 
 def rule_lines(text: str) -> str:
@@ -244,12 +246,12 @@ class ClaudeGeneral:
         # (or pause the game while thinking) if the plans are too naive.
         self.effort = effort
 
-    async def plan(self, start: BattleStart, state: State, previous: Plan | None) -> Plan:
+    async def plan(self, start: BattleStart, state: State, previous: Plan | None, message: str) -> Plan:
         response = await self.client.beta.messages.parse(
             model=self.model,
             max_tokens=16000,
             system=system_prompt(self.system, self.rules, start.briefing, self.strategy),
-            messages=[{"role": "user", "content": _user_message(start, state, previous)}],
+            messages=[{"role": "user", "content": message}],
             output_format=Plan,
             output_config={"effort": self.effort},
             betas=["server-side-fallback-2026-07-01"],
@@ -343,10 +345,10 @@ class ClaudeCodeGeneral:
             except asyncio.TimeoutError:
                 pass
 
-    async def plan(self, start: BattleStart, state: State, previous: Plan | None) -> Plan:
+    async def plan(self, start: BattleStart, state: State, previous: Plan | None, message: str) -> Plan:
         self.last_stream = None
         if self.fresh_process:
-            return await self._plan_fresh(start, state, previous)
+            return await self._plan_fresh(start, message)
         _ensure_briefing(start, state)  # before the system prompt, which carries it
         system = system_prompt(self.system, self.rules, start.briefing, self.strategy)
         key = (id(start), system)  # a new battle or a changed briefing (e.g. the town graph arrived)
@@ -365,7 +367,7 @@ class ClaudeCodeGeneral:
             )
             self.proc_system = key
             log.info("claude process started for this battle (pid %d)", self.proc.pid)
-        msg = {"type": "user", "message": {"role": "user", "content": _user_message(start, state, previous)}}
+        msg = {"type": "user", "message": {"role": "user", "content": message}}
         self.proc.stdin.write((json.dumps(msg) + "\n").encode())
         await self.proc.stdin.drain()
         self.pending += 1
@@ -433,7 +435,7 @@ class ClaudeCodeGeneral:
             data = json.loads(text[text.find("{") : text.rfind("}") + 1])
         return Plan.model_validate(data)
 
-    async def _plan_fresh(self, start: BattleStart, state: State, previous: Plan | None) -> Plan:
+    async def _plan_fresh(self, start: BattleStart, message: str) -> Plan:
         """The old way: a new `claude -p` for every plan."""
         args, env = self._args(start.game)
         proc = await asyncio.create_subprocess_exec(
@@ -448,7 +450,7 @@ class ClaudeCodeGeneral:
             env=env,
         )
         try:
-            out, err = await asyncio.wait_for(proc.communicate(_user_message(start, state, previous).encode()), timeout=120)
+            out, err = await asyncio.wait_for(proc.communicate(message.encode()), timeout=120)
         except asyncio.TimeoutError:
             proc.kill()
             raise RuntimeError("claude -p timed out")
@@ -479,14 +481,14 @@ class OpenAIGeneral:
         self.model = model
         self.json_schema = json_schema
 
-    async def plan(self, start: BattleStart, state: State, previous: Plan | None) -> Plan:
+    async def plan(self, start: BattleStart, state: State, previous: Plan | None, message: str) -> Plan:
         if not self.json_schema:
-            return await self._plan_json_mode(start, state, previous)
+            return await self._plan_json_mode(start, message)
         response = await self.client.chat.completions.parse(
             model=self.model,
             messages=[
                 {"role": "system", "content": system_prompt(self.system, self.rules, start.briefing, self.strategy)},
-                {"role": "user", "content": _user_message(start, state, previous)},
+                {"role": "user", "content": message},
             ],
             response_format=Plan,
         )
@@ -495,7 +497,7 @@ class OpenAIGeneral:
             raise RuntimeError("no plan from model")
         return parsed
 
-    async def _plan_json_mode(self, start: BattleStart, state: State, previous: Plan | None) -> Plan:
+    async def _plan_json_mode(self, start: BattleStart, message: str) -> Plan:
         from pydantic import ValidationError
 
         system = (
@@ -512,7 +514,7 @@ class OpenAIGeneral:
                 model=self.model,
                 messages=[
                     {"role": "system", "content": system},
-                    {"role": "user", "content": _user_message(start, state, previous)},
+                    {"role": "user", "content": message},
                 ],
                 response_format={"type": "json_object"},
                 max_tokens=4000,
@@ -536,7 +538,7 @@ class RuleGeneral:
     """Heuristic general for offline tests: infantry and general attack the nearest main enemy, cavalry
     goes round a flank (waypoint) onto missile troops, missile units shoot from where they are."""
 
-    async def plan(self, start: BattleStart, state: State, previous: Plan | None) -> Plan:
+    async def plan(self, start: BattleStart, state: State, previous: Plan | None, message: str = "") -> Plan:
         ai = start.ai_alliance
         mine = alive(u for u in state.units if u.alliance == ai)
         foes = alive(u for u in state.units if u.alliance != ai)
