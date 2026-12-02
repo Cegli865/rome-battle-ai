@@ -13,6 +13,8 @@ from rome_ai.plan import Event, GroupOrder, Plan, Reflex, ReflexOrder
 from rome_ai.protocol import BattleStart, State, Unit
 from rome_ai.server import BattleSession
 
+from .support import Writer
+
 PLAN = {"intent": "hold", "note": "", "groups": []}
 
 
@@ -52,14 +54,6 @@ class ClaudeCodeAccounting(unittest.TestCase):
         self.general._finish(result(0.1), messages)
         self.assertEqual(self.general.last_usage["turns"], 2)
         self.assertEqual(self.general.last_stream, messages)
-
-
-class Writer:
-    def write(self, data: bytes) -> None:
-        pass
-
-    async def drain(self) -> None:
-        pass
 
 
 class SessionLog(unittest.TestCase):

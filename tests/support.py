@@ -46,3 +46,13 @@ class GameData(unittest.TestCase):
             units_db.set_game(saved_game)
 
         self.addCleanup(restore)
+
+
+class Writer:
+    """The game's end of the socket, for a BattleSession: takes the orders and drops them."""
+
+    def write(self, data: bytes) -> None:
+        pass
+
+    async def drain(self) -> None:
+        pass
