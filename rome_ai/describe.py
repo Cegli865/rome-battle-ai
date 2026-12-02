@@ -173,6 +173,55 @@ def _line(u: Unit, enemies: list[Unit], lost: int = 0, stuck: bool = False,
     return s
 
 
+def _verdict(ours: float, theirs: float, fight: str) -> str:
+    r = theirs / ours if ours > 0 else math.inf
+    if r >= 2:
+        return f"the enemy is much stronger - you lose {fight}"
+    if r >= 4 / 3:
+        return f"the enemy is stronger - you lose {fight}"
+    if r > 3 / 4:
+        return f"about even - {fight} is even"
+    if r > 1 / 2:
+        return f"you are stronger - you win {fight}"
+    return f"you are much stronger - you win {fight}"
+
+
+def _balance(mine: list[Unit], theirs: list[Unit]) -> list[str]:
+    """Attila: the armies compared arm by arm, with the outcome named, so that the general builds the plan on where it
+    is stronger and need not add up the unit lines itself. In men: the game gives the server no unit quality."""
+    from .units_db import missile_range
+
+    def arms(units: list[Unit]) -> dict:
+        shooters = [u for u in units if missile_range(u.name) and u.category != "siege"]
+        return {
+            "ranged": sum(u.soldiers * (1.0 if u.ammo is None else u.ammo) for u in shooters),
+            "range": max((missile_range(u.name) for u in shooters), default=0),
+            "artillery": [u for u in units if u.category == "siege" and (u.ammo is None or u.ammo > 0)],
+            "cavalry": sum(u.soldiers for u in units if (u.game_class or "").startswith("cav")),
+            "infantry": sum(u.soldiers for u in units if u.game_class in ("inf_mel", "inf_spr", "inf_pik")),
+        }
+
+    a, b = arms(mine), arms(theirs)
+    out = ["\nARMY BALANCE (in men; unit quality is not counted):"]
+    if a["ranged"] or b["ranged"]:
+        out.append(f"  RANGED: {_verdict(a['ranged'], b['ranged'], 'a shootout')} ({a['ranged']:.0f} vs "
+                   f"{b['ranged']:.0f} missile men, by ammunition left; longest range yours {a['range']:.0f} m, "
+                   f"his {b['range']:.0f} m)")
+    if a["artillery"] or b["artillery"]:
+        reach = max(missile_range(u.name) or 0 for u in a["artillery"] + b["artillery"])
+        who = ("only he has it: standing in its range costs you men and you cannot answer" if not a["artillery"] else
+               "only you have it" if not b["artillery"] else "both sides have it")
+        out.append(f"  ARTILLERY with ammunition: yours {len(a['artillery'])}, his {len(b['artillery'])}, "
+                   f"range up to {reach:.0f} m - {who}")
+    if a["cavalry"] or b["cavalry"]:
+        out.append(f"  CAVALRY: {_verdict(a['cavalry'], b['cavalry'], 'a cavalry fight')} "
+                   f"({a['cavalry']} vs {b['cavalry']} men)")
+    if a["infantry"] or b["infantry"]:
+        out.append(f"  MELEE INFANTRY: {_verdict(a['infantry'], b['infantry'], 'a straight infantry fight')} "
+                   f"({a['infantry']} vs {b['infantry']} men)")
+    return out
+
+
 def _off_field(state: State, ai: int, own: bool) -> list[str]:
     """Units that are not on the battlefield: reinforcements still to come, or units that have left it."""
     us = [u for u in state.off_field if (u.alliance == ai) == own]
@@ -418,6 +467,8 @@ def describe(start: BattleStart, state: State, terrain=None, static: bool = True
         lines.append("This is a SETTLEMENT battle: fighting happens in streets, walls and gates.")
     if static and start.map.notes:
         lines.append(f"Terrain: {start.map.notes}")
+    if start.game == "attila":
+        lines += _balance(mine_alive, theirs_alive)
 
     lines.append(f"\nYOUR UNITS ({len(mine_alive)} fighting):")
     lines += ["  " + _line(u, theirs_alive, state.recent_losses.get(u.id, 0), u.id in state.stuck,

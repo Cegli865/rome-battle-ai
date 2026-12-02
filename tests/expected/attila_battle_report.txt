@@ -1,6 +1,10 @@
 Battle time 42s. YOU ARE THE DEFENDER - but battles are almost never decided by the time limit: win the fight, and answer every move the enemy makes.
 Your army centre (0,320); enemy centre (80,-90), 418m to the S.
 
+ARMY BALANCE (in men; unit quality is not counted):
+  CAVALRY: about even - a cavalry fight is even (80 vs 80 men)
+  MELEE INFANTRY: about even - a straight infantry fight is even (160 vs 160 men)
+
 YOUR UNITS (3 fighting):
   #20101 att_test_bodyguard GENERAL/hvy (0,340) 80/80 m90 steady winded front 28m facing 180°; foe #10101 442m S
   #20102 att_test_spears inf/spear (-60,300) 160/160 m90 steady front 20m form_shield_screen ON (CANNOT MOVE) facing 180°; foe #10101 400m S
@@ -16,6 +20,10 @@ Give the updated plan.
 
 Battle time 42s. YOU ARE THE DEFENDER - but battles are almost never decided by the time limit: win the fight, and answer every move the enemy makes.
 Your army centre (0,320); enemy centre (80,-90), 418m to the S.
+
+ARMY BALANCE (in men; unit quality is not counted):
+  CAVALRY: about even - a cavalry fight is even (80 vs 80 men)
+  MELEE INFANTRY: about even - a straight infantry fight is even (160 vs 160 men)
 
 YOUR UNITS (3 fighting):
   #20101 att_test_bodyguard GENERAL/hvy (0,340) 80/80 m90 steady winded front 28m facing 180°; foe #10101 442m S
