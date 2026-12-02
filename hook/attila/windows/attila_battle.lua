@@ -687,7 +687,7 @@ end
 -- messages
 
 local function send_state()
-    local units = {}
+    local units, unreadable = {}, {}
     local generals = {} -- "side.army" -> the general's unit address while the general lives
     units_by_id = {}
     each_unit(function(side, r, u, unit, army)
@@ -701,6 +701,8 @@ local function send_state()
             units_by_id[id] = { unit = unit, army = army, addr = address(unit), category = category, side = side }
         else
             send_log("unit " .. side .. "." .. r .. "." .. u .. ": " .. tostring(line))
+            local got, uid = pcall(unit_id, side, r, unit, u)
+            if got then unreadable[#unreadable + 1] = uid end
         end
     end)
     rome_ai_send(json_object({
@@ -708,6 +710,8 @@ local function send_state()
         { "t", tick_count * TICK_MS / 1000 },
         { "stage", 5 }, -- the battle runs: the server plans only outside Rome's deployment stages 1 to 4
         { "units", raw("[" .. table.concat(units, ",") .. "]") },
+        -- a destroyed unit also leaves the list: only these ids tell the server that a unit is still there
+        { "unreadable", #unreadable > 0 and raw("[" .. table.concat(unreadable, ",") .. "]") or nil },
     }))
 end
 

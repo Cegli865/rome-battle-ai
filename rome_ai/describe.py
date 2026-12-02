@@ -36,6 +36,8 @@ def _cond(u: Unit, lost: int = 0, nearest_foe_m: float = 1e9, stuck: bool = Fals
     from .units_db import machines
 
     parts = [f"{u.soldiers}/{u.max_soldiers} m{u.morale * 100:.0f}" + (f" {u.morale_state}" if u.morale_state else "")]
+    if u.no_report_s is not None:
+        parts.insert(0, f"NO REPORT for {u.no_report_s:.0f} s - as last seen:")
     if lost > 0:
         under_fire = u.action not in ("melee", "routing") and nearest_foe_m > UNDER_FIRE_NO_ENEMY_WITHIN
         parts.append(f"LOST {lost}" + (" UNDER FIRE" if under_fire or u.under_fire else ""))

@@ -290,7 +290,18 @@ class BattleSession:
             if self.start is not None:
                 self.start.briefing = None
 
+    def _keep_unreadable(self, msg: State) -> None:
+        """A unit the battle script failed to read keeps its last report, marked: left out, it would look destroyed."""
+        last = {u.id: u for u in self.state.units + self.state.off_field}
+        have = {u.id for u in msg.units}
+        for i in msg.unreadable:
+            u = last.get(i)
+            if u is not None and i not in have:
+                msg.units.append(u.model_copy(update={"no_report_s": (u.no_report_s or 0.0) + msg.t - self.state.t}))
+
     async def on_state(self, msg: State) -> None:
+        if msg.unreadable and self.state is not None:
+            self._keep_unreadable(msg)
         # units not on the battlefield (reinforcements still to come, or withdrawn) stand at a placeholder
         # position: keep them out of everything, the general only gets a list of them
         for u in msg.units:

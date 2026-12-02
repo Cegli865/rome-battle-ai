@@ -76,6 +76,8 @@ class Unit(BaseModel):
     abilities: list[str] | None = None
     ability_active: bool | None = None
     special_formation: int | None = None
+    # Filled in by the server: seconds since the battle script last read the unit, while it fails to (Attila only).
+    no_report_s: float | None = None
 
     model_config = {"populate_by_name": True}
 
@@ -144,6 +146,7 @@ class State(BaseModel):
     t: float  # battle time, seconds
     stage: int = -1  # the game's battle stage (BATTLE +0): 3 = deployment, 4 = the battle runs; -1 unknown
     units: list[Unit]
+    unreadable: list[int] = []  # Attila: units the battle script failed to read, left out of `units`
     # Filled in by the server, not sent by the hook: men lost per unit over the last LOSS_WINDOW seconds.
     recent_losses: dict[int, int] = Field(default_factory=dict, exclude=True)
     # Filled in by the server: units with a move order that made no progress for STUCK_AFTER seconds.
