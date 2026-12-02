@@ -506,6 +506,8 @@ class BattleSession:
             log.info("game resumed")
 
     def stop(self) -> None:
+        if OVERLAY is not None:
+            OVERLAY.hide()
         if self.planner is not None:
             self.planner.cancel()
             self.planner = None

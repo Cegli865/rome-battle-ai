@@ -59,8 +59,11 @@ class Snapshot(unittest.TestCase):
 
 
 class Recorder:
-    def show(self, snap: dict) -> None:
+    def show(self, snap: dict | None) -> None:
         self.snap = snap
+
+    def hide(self) -> None:
+        self.snap = None
 
 
 class Fault(unittest.TestCase):
@@ -70,6 +73,15 @@ class Fault(unittest.TestCase):
         with mock.patch("rome_ai.server.OVERLAY", window):
             session._show_overlay()
         self.assertIn("Traceback", window.snap["header"])
+
+
+class Hidden(unittest.TestCase):
+    def test_when_the_battle_stops(self):
+        window = Recorder()
+        window.show({"header": "t=300s", "units": [], "details": {}})
+        with mock.patch("rome_ai.server.OVERLAY", window):
+            BattleSession(Thinker(), 8.0, Writer()).stop()
+        self.assertIsNone(window.snap)
 
 
 def thinking(*texts: str) -> dict:

@@ -80,6 +80,9 @@ class Overlay:
     def show(self, snap: dict) -> None:
         self._snap = snap
 
+    def hide(self) -> None:
+        self._snap = None
+
     def _run(self, tk) -> None:
         def place(win, width: int, height: int, x: int, y: int) -> None:
             win.overrideredirect(True)  # no title bar: the window keeps its place over the game
@@ -90,9 +93,11 @@ class Overlay:
 
         root = tk.Tk()
         place(root, UNITS_WIDTH, UNITS_HEIGHT, 0, (root.winfo_screenheight() - UNITS_HEIGHT) // 2)
-        top = tk.Toplevel(root)
-        place(top, GENERAL_WIDTH, GENERAL_HEIGHT, (root.winfo_screenwidth() - GENERAL_WIDTH) // 2, 0)
-        header = tk.Text(top, wrap="word", **LOOK)
+        general = tk.Toplevel(root)
+        place(general, GENERAL_WIDTH, GENERAL_HEIGHT, (root.winfo_screenwidth() - GENERAL_WIDTH) // 2, 0)
+        for win in (root, general):  # shown from the first state of a battle: no game, no windows
+            win.withdraw()
+        header = tk.Text(general, wrap="word", **LOOK)
         header.pack(fill="both", expand=True, padx=4, pady=4)
         units = tk.Listbox(root, height=0, exportselection=False, activestyle="none", selectbackground="#5a1010",
                            selectforeground="#ffffff", **LOOK)
@@ -105,10 +110,10 @@ class Overlay:
         def put(widget, text: str) -> None:
             if widget.get("1.0", "end-1c") == text:  # an unchanged text keeps the reader's selection
                 return
-            top = widget.yview()[0]
+            scroll = widget.yview()[0]
             widget.delete("1.0", "end")
             widget.insert("1.0", text)
-            widget.yview_moveto(top)
+            widget.yview_moveto(scroll)
 
         def show_detail() -> None:
             put(detail, shown["details"].get(picked, "Pick one of our units in the list."))
@@ -123,16 +128,23 @@ class Overlay:
         def refresh() -> None:
             nonlocal shown
             snap = self._snap
-            if snap is not None and snap is not shown:
+            if snap is None and shown is not None:
+                shown = None
+                for win in (root, general):
+                    win.withdraw()
+            elif snap is not None and snap is not shown:
+                if shown is None:
+                    for win in (root, general):
+                        win.deiconify()
                 shown = snap
                 put(header, snap["header"])
-                top = units.yview()[0]
+                scroll = units.yview()[0]
                 units.delete(0, "end")
                 for i, (uid, label) in enumerate(snap["units"]):
                     units.insert("end", label)
                     if uid == picked:
                         units.selection_set(i)
-                units.yview_moveto(top)
+                units.yview_moveto(scroll)
                 show_detail()
             root.after(REFRESH_MS, refresh)
 
