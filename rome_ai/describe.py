@@ -20,6 +20,9 @@ UNDER_FIRE_NO_ENEMY_WITHIN = 40.0  # m; losses with no enemy this close = missil
 BATTLE_SUCCESSFUL_AMBUSH = 0
 MOVING_MPS = 0.7  # slower than this counts as standing
 HEIGHT_NOTED_M = 3.0  # a smaller height difference to the nearest foe is not worth a word
+FAR_M = 300.0  # Attila: enemy units this far from all of ours that stand or move together share one line
+TOGETHER_M = 60.0
+SAME_COURSE_DEG = 30.0
 
 
 _CAT = {"infantry": "inf", "cavalry": "cav", "missile": "msl", "siege": "art", "general": "GENERAL", "other": "oth"}
@@ -268,7 +271,46 @@ ATTILA_UNIT_LEGEND = UNIT_LEGEND.replace("Unit lines: #id name kind (x,y)", "Uni
     "range = the reach of the unit's missile weapon and how many enemies are within it (OUT OF RANGE = none). ",
     "N enemies in range = how many enemies are within the unit's missile range (OUT OF RANGE = none). ") + (
     " foe ... Nm higher / lower = how much higher or lower that enemy stands than the unit (shown from 3 m). The name, "
-    "kind and missile range of each unit are in UNITS; a unit missing from UNITS has them in its line.")
+    "kind and missile range of each unit are in UNITS; a unit missing from UNITS has them in its line. Enemy units "
+    f"more than {FAR_M:.0f} m from all of yours that stand or move together share one line: their ids, their centre, "
+    "their men, how they move, and your unit nearest to their centre.")
+
+
+def _far_together(start: BattleStart, theirs: list[Unit], mine: list[Unit], state: State) -> list[list[Unit]]:
+    """Groups of two or more far enemy units within TOGETHER_M of each other on the same course. A unit with losses,
+    under fire or with its facts missing from the briefing keeps its own line."""
+    def course(u: Unit) -> float | None:
+        v = state.velocity.get(u.id)
+        return bearing(*v) if v is not None and math.hypot(*v) >= MOVING_MPS else None
+
+    def same(a: Unit, b: Unit) -> bool:
+        ca, cb = course(a), course(b)
+        if (ca is None) != (cb is None):
+            return False
+        return ca is None or abs((ca - cb + 180) % 360 - 180) <= SAME_COURSE_DEG
+
+    far = [u for u in theirs if u.id in start.roster and u.no_report_s is None and not u.under_fire
+           and not state.recent_losses.get(u.id) and u.action in ("idle", "moving", "running")
+           and all(dist(u, m) > FAR_M for m in mine)]
+    groups: list[list[Unit]] = []
+    for u in far:
+        joined = [g for g in groups if any(dist(u, o) <= TOGETHER_M and same(u, o) for o in g)]
+        merged = [u] + [o for g in joined for o in g]
+        groups = [g for g in groups if g not in joined] + [merged]
+    return [sorted(g, key=lambda u: u.id) for g in groups if len(g) > 1]
+
+
+def _together_line(units: list[Unit], mine: list[Unit], state: State) -> str:
+    cx, cy = centroid(units)
+    vs = [state.velocity.get(u.id) or (0.0, 0.0) for u in units]
+    vx, vy = sum(v[0] for v in vs) / len(vs), sum(v[1] for v in vs) / len(vs)
+    motion = f"moving {bearing(vx, vy)}° {math.hypot(vx, vy):.0f}m/s" if math.hypot(vx, vy) >= MOVING_MPS else "standing"
+    s = (f"{','.join(f'#{u.id}' for u in units)} together around ({cx:.0f},{cy:.0f}): "
+         f"{sum(u.soldiers for u in units)}/{sum(u.max_soldiers for u in units)} men, {motion}")
+    if mine:
+        m = min(mine, key=lambda m: dist_xy(m.x, m.y, cx, cy))
+        s += f"; your nearest #{m.id} {dist_xy(m.x, m.y, cx, cy):.0f}m {compass(m.x - cx, m.y - cy)}"
+    return s
 
 
 def _roster(start: BattleStart, state: State) -> str:
@@ -516,8 +558,11 @@ def describe(start: BattleStart, state: State, terrain=None, static: bool = True
     lines += _off_field(state, start.ai_alliance, True)
 
     lines.append(f"\nENEMY UNITS ({len(theirs_alive)} fighting):")
+    together = _far_together(start, theirs_alive, mine_alive, state) if start.game == "attila" else []
+    grouped = {u.id for g in together for u in g}
     lines += ["  " + _line(u, mine_alive, state.recent_losses.get(u.id, 0), velocity=state.velocity.get(u.id),
-                           rostered=u.id in start.roster) for u in theirs_alive]
+                           rostered=u.id in start.roster) for u in theirs_alive if u.id not in grouped]
+    lines += ["  " + _together_line(g, mine_alive, state) for g in together]
     gone = [u for u in theirs if u not in theirs_alive]
     if gone:
         lines.append("  out of action: " + ", ".join(f"#{u.id} {u.name} ({u.action})" for u in gone))

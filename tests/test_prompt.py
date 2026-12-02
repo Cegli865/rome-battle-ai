@@ -108,6 +108,18 @@ class AttilaPrompt(Prompt):
         self.assertNotIn("150m", lines["#20103"])
         self.assertTrue(lines["#20104"].startswith("  #20104 att_test_bodyguard GENERAL/hvy (0,500) "))
 
+    def test_far_enemies_on_one_course_share_a_line(self):
+        start, state = self.battle()
+        swords = next(u for u in state.units if u.id == 10101)
+        state.units += [swords.model_copy(update={"id": i, "x": x, "y": -400.0, "soldiers": 100})
+                        for i, x in ((10103, 0.0), (10104, 40.0), (10105, 80.0), (10106, 120.0))]
+        state.velocity = {10103: (0.0, 2.0), 10104: (0.3, 2.0), 10105: (0.0, 2.1), 10106: (2.0, 0.0)}
+        report = _user_message(start, state, None)
+        self.assertIn("  #10103,#10104,#10105 together around (40,-400): 300/480 men, moving 3° 2m/s; "
+                      "your nearest #20102 ", report)
+        self.assertIn("  #10106 (120,-400) ", report)  # another course
+        self.assertIn("  #10101 (-40,-100) ", report)
+
 
 class PromptFiles(unittest.TestCase):
     def files(self, shared: str, rome: str) -> Path:
