@@ -22,3 +22,6 @@ Examples: archers {"enemies": ["enemy cavalry"], "event": "near", "within_m": 12
 
 ## attack_or_defend
 Attack or defend: BATTLEFIELD says which side you are. When the time limit runs out the defender wins, but it almost never decides a battle: attacker or defender, your aim is to win the fight. Units standing under missile fire lose men every second, and enemy cavalry going round a flank (watch the direction and speed of enemy units, e.g. "moving S 4m/s") hits the side or rear.
+
+## run_option
+run (true by default; walking lets a tired unit recover)

@@ -47,7 +47,7 @@ Strategy for the AI general: Total War: Attila parts, inserted at the {{name}} m
 - Artillery and friendly fire: do not shoot at enemy units in melee with your men or within about 30-40 m of them, nor over your own units when the line of fire passes close above them. Once the lines meet, switch to enemy units further back (reserves, missile units, artillery) or hold fire.
 
 ## walk_or_run
-- Walk by default and let tired units rest; run when time matters (reaching a place first, plugging a gap, escaping) and for the last stretch of a charge. Within about 200 m of enemy units, or when they target it, a unit runs (run=true) whatever it does - charging, escaping, pulling back or taking a new place: a few seconds lost walking there can get it caught.
+- Run by default (run=true, also in a condition's then): a walking unit arrives late and gives the enemy time. Mind fatigue: a unit whose line shows tired or worse walks or stands to recover, unless an enemy is within about 200 m of it; and a unit that will fight soon runs to its place early and rests there, so that it meets the enemy fresh.
 
 ## shift_the_line
 - Defending does not mean standing still or keeping the line you were deployed in: choose where to fight, make him come to you, and answer each of his moves at once. When it is clear where he will strike (PREDICTED: his cavalry and infantry heading for one wing or one part of the line), shift your army there in time - bring units from the quiet parts of the line, form a second line or a reserve behind the threatened part, close up the wing he is going round - and strike his units when they are exposed. A long thin line lets him fight only a part of your army while the rest stands idle.

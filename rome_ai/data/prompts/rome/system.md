@@ -42,3 +42,6 @@ Attack or defend: the unit list says which side you are. The ATTACKER must go an
 
 ## taking_losses
 Taking losses: units marked UNDER FIRE are being shot without fighting back.
+
+## run_option
+run (true only for charges and urgent moves; running tires units)
