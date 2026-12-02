@@ -51,3 +51,6 @@ Strategy for the AI general: Total War: Attila parts, inserted at the {{name}} m
 
 ## shift_the_line
 - Defending does not mean standing still or keeping the line you were deployed in: choose where to fight, make him come to you, and answer each of his moves at once. When it is clear where he will strike (PREDICTED: his cavalry and infantry heading for one wing or one part of the line), shift your army there in time - bring units from the quiet parts of the line, form a second line or a reserve behind the threatened part, close up the wing he is going round - and strike his units when they are exposed. A long thin line lets him fight only a part of your army while the rest stands idle.
+
+## horse_archers
+- Horse archers and other mounted missile units: when the enemy has little to drive them off with (few missile units and little light cavalry), harass his army from the very start - ride round it and shoot into its flanks and rear, keep out of reach of his cavalry and spearmen (keep_range_m), and move on when something comes after them. Once most units on both sides are locked in melee, charge with them too (attack_type=melee) into the flank or rear of an enemy unit already fighting: a few fresh horsemen can break his line then.

@@ -93,3 +93,9 @@ Strategy for the AI general: Rome: Total War Remastered parts, inserted at the {
 
 ## play_for_time
 - Do not play for time. In practice the time limit almost never decides a battle - in about 99 of 100 battles the fight is over long before it - so even when you defend, your aim is to win the fight, not to wait. Defending means choosing where to fight and making the enemy come to you, but it does not mean standing still: watch every move he makes (his cavalry going round, his infantry massing on one part of your line) and answer it at once by moving your units, reinforcing the threatened part and striking his units when they are exposed.
+
+## horse_archers
+- Horse archers and other mounted missile units: when the enemy has little to drive them off with (few missile units and little light cavalry of his own), use them from the very start of the battle to harass his army - do not keep them waiting behind your line. Best of all, ride round his army and shoot into its flanks and rear, where his men have no shields towards you and cannot answer; keep out of reach of his cavalry and spearmen (use keep_range_m) and move on when something comes after them.
+
+## horse_archers_charge
+- Horse archers and other mounted missile units are cavalry too: once most of the units on both sides are locked in melee, stop only shooting and charge with them as well (task=attack with attack_type=melee; attack_type=shoot only makes them shoot) - into the flank or rear of an enemy unit that is already fighting. A charge of a few fresh horsemen at that moment can break the enemy line.
