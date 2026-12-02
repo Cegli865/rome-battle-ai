@@ -249,6 +249,36 @@ class Plan(BaseModel):
     route_requests: list[RouteRequest] | None = Field(
         default=None, description="Town battles only, optional: ask for more routes (e.g. around a blocked street); "
                                   "they are shown as REQUESTED ROUTES in the next message")
+    remove_groups: list[str] | None = Field(
+        default=None, description="Names of groups in force to drop; their units are left without an order")
+
+
+def apply_patch(book: Plan | None, patch: Plan) -> Plan:
+    """The orders in force after an answer that holds only the groups it changes (the new bridge): a group named in the
+    patch replaces the group of that name, a unit put in another group leaves its old one, and the rest stand.
+    Named unit sets are kept until redefined."""
+    if book is None:
+        return patch.model_copy(update={"remove_groups": None})
+    new = {g.name: g for g in patch.groups}
+    moved = {i for g in patch.groups for i in g.unit_ids}
+    dropped = set(patch.remove_groups or [])
+    groups = []
+    for g in book.groups:
+        if g.name in new:
+            groups.append(new.pop(g.name))
+        elif g.name not in dropped and not set(g.unit_ids) <= moved:
+            groups.append(_without(g, moved) if moved & set(g.unit_ids) else g)
+    sets = {s.name: s for s in book.unit_groups or []} | {s.name: s for s in patch.unit_groups or []}
+    return Plan(intent=patch.intent, note=patch.note, groups=groups + list(new.values()),
+                unit_groups=list(sets.values()) or None)
+
+
+def _without(g: GroupOrder, ids: set[int]) -> GroupOrder:
+    keep = [k for k, i in enumerate(g.unit_ids) if i not in ids]
+    update: dict = {"unit_ids": [g.unit_ids[k] for k in keep]}
+    if g.positions is not None:  # one per unit, in the order of unit_ids
+        update["positions"] = [g.positions[k] for k in keep if k < len(g.positions)]
+    return g.model_copy(update=update)
 
 
 # Plan options that only the Rome hooks carry out: the Attila schema leaves them out. Attila battles have no
@@ -261,9 +291,14 @@ ROME_ONLY_FIELDS = {
 }
 ROME_ONLY_VALUES = {("GroupOrder", "task"): ["attack_building", "withdraw"],
                     ("ReflexOrder", "type"): ["withdraw", "rally", "formation"]}
-# Attila names each ability by its key, as a unit can have several.
-ATTILA_ONLY_FIELDS = {"GroupOrder": ["ability"], "ReflexOrder": ["ability"]}
+# Attila names each ability by its key, as a unit can have several, and answers with changes only (apply_patch).
+ATTILA_ONLY_FIELDS = {"Plan": ["remove_groups"], "GroupOrder": ["ability"], "ReflexOrder": ["ability"]}
 ATTILA_DESCRIPTIONS = {
+    ("Plan", "groups"): "Only the groups whose orders you change or add. A group with the name of a group in force "
+                        "replaces it; a unit you put in a group leaves its old group. Groups you leave out keep their "
+                        "orders, reflexes and progress",
+    ("Plan", "unit_groups"): "Optional named sets of units of either side, for reflex targets (e.g. 'enemy cavalry', "
+                             "'right flank'); a unit can be in several. Kept until you give a set of the same name",
     ("GroupOrder", "use_ability"): "true: units of the group switch on the ability named in ability, as soon as it is "
                                    "ready; false: switch a formation off (timed abilities run out by themselves)",
     ("GroupOrder", "ability_enemy_within_m"): "With use_ability=true: use it only once the nearest enemy is closer "
@@ -288,7 +323,7 @@ def plan_schema(game: str) -> dict:
         return schema
     _drop_fields(schema, ROME_ONLY_FIELDS)
     for (model, field), text in ATTILA_DESCRIPTIONS.items():
-        schema["$defs"][model]["properties"][field]["description"] = text
+        (schema if model == "Plan" else schema["$defs"][model])["properties"][field]["description"] = text
     for (model, field), values in ROME_ONLY_VALUES.items():
         prop = schema["$defs"][model]["properties"][field]
         prop["enum"] = [v for v in prop["enum"] if v not in values]

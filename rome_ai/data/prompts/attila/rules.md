@@ -15,3 +15,6 @@ Game rules for the AI general: Total War: Attila parts, inserted at the {{name}}
 ## abilities
 - Abilities: UNIT TYPES lists each unit type's abilities by key, with their effect. Switch one on with use_ability=true and ability=<key>. A formation stays on until it is switched off (use_ability=false) or another formation is ordered; a timed ability runs for its given seconds and is then not ready for its given recharge time. Each unit line shows the ability that is on.
 - No formation can be formed while an enemy is close: form up before contact. A unit in a stationary formation (its unit line says CANNOT MOVE) cannot move: any move or attack order switches the formation off first, and the formation goes on only once the unit stands at its place with nothing left to do.
+
+## every_unit
+- Leave no unit without an order. A unit in no group stands still and does nothing; the report lists such units.

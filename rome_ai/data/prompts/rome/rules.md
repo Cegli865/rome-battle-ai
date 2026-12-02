@@ -32,3 +32,6 @@ Game rules for the AI general: Rome: Total War Remastered parts, inserted at the
 
 ## withdraw
 - task=withdraw takes a unit off the battlefield only if the briefing says WITHDRAWAL IS POSSIBLE. A unit with keep_range_m backs off from every enemy that comes near, for as long as it is set.
+
+## every_unit
+- Give every unit a task in every plan. Units left out of the plan stand still and do nothing.

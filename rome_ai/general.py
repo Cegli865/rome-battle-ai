@@ -92,8 +92,14 @@ def _user_message(start: BattleStart, state: State, previous: Plan | None) -> st
         age = f" (in force for {state.t - state.plan_since:.0f} s" + (
             " - units may not have moved on it yet; that is not a sign it failed)" if state.t - state.plan_since < 6 else ")"
         ) if state.plan_since is not None and state.t >= state.plan_since else ""
-        msg += f"\n\nYOUR CURRENT PLAN{age}:\n" + previous.model_dump_json(indent=None, exclude_defaults=True,
-                                                                     exclude={"note"})
+        title = "YOUR ORDERS IN FORCE" if start.new_bridge else "YOUR CURRENT PLAN"
+        msg += f"\n\n{title}{age}:\n" + previous.model_dump_json(indent=None, exclude_defaults=True, exclude={"note"})
+        if start.new_bridge:
+            ordered = {i for g in previous.groups for i in g.unit_ids}
+            idle = [u.id for u in state.units if u.alliance == start.ai_alliance and u.id not in ordered
+                    and u.soldiers > 0 and u.action not in ("dead", "routing")]
+            if idle:
+                msg += "\nUNITS WITHOUT AN ORDER (they stand still): " + ", ".join(f"#{i}" for i in idle)
         if start.town_graph is not None and not start.player_is_attacker:
             from .town_graph import approach_summary
 
@@ -179,9 +185,11 @@ def _user_message(start: BattleStart, state: State, previous: Plan | None) -> st
         if rr:
             msg += "\n" + rr
     msg += _artillery_reminder(start, state, previous)
-    msg += ("\n\nGive the updated plan. Every group that will face a threat PREDICTED above must get at least "
+    ask = ("Give the changes to your orders (only the groups that change)." if start.new_bridge and previous is not None
+           else "Give the updated plan.")
+    msg += (f"\n\n{ask} Every group that will face a threat PREDICTED above must get at least "
             "one reflex (the reflexes field of the group) to answer it the moment it happens."
-            if "NO REFLEX IS WAITING" in msg else "\n\nGive the updated plan.")
+            if "NO REFLEX IS WAITING" in msg else f"\n\n{ask}")
     return msg
 
 

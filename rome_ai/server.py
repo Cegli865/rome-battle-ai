@@ -27,7 +27,7 @@ from . import prompts, units_attila
 from .executor import ARRIVED_M, Executor
 from .general import General, make_general
 from .overlay import Overlay, overlay_text
-from .plan import Plan
+from .plan import Plan, apply_patch
 from .protocol import AbilityKeys, BattleEnd, BattleStart, BuildingStatus, Buildings, Control, Hello, Log, Crossings, Orders, Pause, PlatformsRaw, Streets, WallsRaw, TerrainMasks, TerrainMsg, RawState, Resume, Retaken, State, dump, parse_game_message
 
 log = logging.getLogger("rome_ai")
@@ -480,7 +480,8 @@ class BattleSession:
 
                 prompt = _user_message(self.start, self.state, self.plan)
                 prompt_state = _full_dump(self.state)
-                plan = await self.general.plan(self.start, self.state, self.plan, prompt)
+                answer = await self.general.plan(self.start, self.state, self.plan, prompt)
+                plan = apply_patch(self.plan, answer) if self.start.new_bridge else answer
             except Exception as e:  # keep the last plan; the executor keeps acting on it
                 log.warning("general failed: %s", e)
                 self._log_event("plan_error", error=str(e), why=why, stream=getattr(self.general, "last_stream", None))
@@ -505,12 +506,15 @@ class BattleSession:
                 if self.state is not None:  # the next plan may be asked for before a new state comes in
                     self.state.plan_since = self.plan_since
                 self.executor.new_plan(plan)
-                if plan.note.strip():
-                    self.start.notes.append((self.state.t, plan.note.strip()))
+                if answer.note.strip():
+                    self.start.notes.append((self.state.t, answer.note.strip()))
                 if self.start.briefing and self.start.briefing != getattr(self, "_logged_briefing", None):
                     self._logged_briefing = self.start.briefing  # the static part of the report (map, river, town)
                     self._log_event("briefing", text=self.start.briefing)
-                self._log_event("plan", t=self.state.t, prompt=prompt, prompt_state=prompt_state, plan=plan.model_dump(), seconds=round(time.monotonic() - began, 1),
+                # plan: the orders in force; answer: the model's own answer, when it held only the changes
+                self._log_event("plan", t=self.state.t, prompt=prompt, prompt_state=prompt_state, plan=plan.model_dump(),
+                                answer=answer.model_dump() if answer is not plan else None,
+                                seconds=round(time.monotonic() - began, 1),
                                 why=why, skipped_before=self.skipped, usage=getattr(self.general, "last_usage", None),
                                 stream=getattr(self.general, "last_stream", None))
                 rl = getattr(self.general, "rate_limit", None)
@@ -522,8 +526,9 @@ class BattleSession:
                     "new plan (%.1fs, %s): %s | %s",
                     time.monotonic() - began,
                     why,
-                    plan.intent,
-                    "; ".join(f"{g.name}: {g.task} {g.unit_ids}->{g.target_unit or g.target_point or ''}" for g in plan.groups),
+                    answer.intent,
+                    "; ".join([f"{g.name}: {g.task} {g.unit_ids}->{g.target_unit or g.target_point or ''}" for g in answer.groups]
+                              + [f"{n}: removed" for n in answer.remove_groups or []]),
                 )
             try:  # wait for the next cycle, or earlier if a unit suddenly takes heavy losses
                 interval = min(self.plan_interval, CONTACT_INTERVAL) if self._in_contact() else self.plan_interval

@@ -34,7 +34,7 @@ ENEMY UNITS (2 fighting):
   #10101 att_test_swords inf/hvy (-40,-100) 160/160 m90 eager moving facing 0°; foe #20102 400m N 10m higher
   #10102 att_test_horse_archers cav/lgt (200,-80) 80/80 m90 shaken running facing 315°; foe #20103 424m N
 
-YOUR CURRENT PLAN (in force for 2 s - units may not have moved on it yet; that is not a sign it failed):
+YOUR ORDERS IN FORCE (in force for 2 s - units may not have moved on it yet; that is not a sign it failed):
 {"intent":"pin them with the infantry, cavalry round the flank","groups":[{"name":"infantry","unit_ids":[20101,20102],"task":"attack","target_unit":10101,"attack_type":"melee","lookahead":[{"in_s":2,"expect":"(rule-based general: no look-ahead)"},{"in_s":5,"expect":"(rule-based general: no look-ahead)"},{"in_s":10,"expect":"(rule-based general: no look-ahead)"}]},{"name":"archers","unit_ids":[20103],"task":"attack","target_unit":10102,"keep_range_m":60.0,"attack_type":"shoot","fire_at_will":true,"skirmish":true,"lookahead":[{"in_s":2,"expect":"(rule-based general: no look-ahead)"},{"in_s":5,"expect":"(rule-based general: no look-ahead)"},{"in_s":10,"expect":"(rule-based general: no look-ahead)"}]}]}
 
-Give the updated plan.
+Give the changes to your orders (only the groups that change).

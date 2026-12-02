@@ -669,6 +669,7 @@
  },
  "properties": {
   "groups": {
+   "description": "Only the groups whose orders you change or add. A group with the name of a group in force replaces it; a unit you put in a group leaves its old group. Groups you leave out keep their orders, reflexes and progress",
    "items": {
     "$ref": "#/$defs/GroupOrder"
    },
@@ -685,6 +686,22 @@
    "title": "Note",
    "type": "string"
   },
+  "remove_groups": {
+   "anyOf": [
+    {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    {
+     "type": "null"
+    }
+   ],
+   "default": null,
+   "description": "Names of groups in force to drop; their units are left without an order",
+   "title": "Remove Groups"
+  },
   "unit_groups": {
    "anyOf": [
     {
@@ -698,7 +715,7 @@
     }
    ],
    "default": null,
-   "description": "Optional named sets of units of either side, for reflex targets (e.g. 'enemy cavalry', 'right flank'); a unit can be in several. Redefine them in every plan",
+   "description": "Optional named sets of units of either side, for reflex targets (e.g. 'enemy cavalry', 'right flank'); a unit can be in several. Kept until you give a set of the same name",
    "title": "Unit Groups"
   }
  },

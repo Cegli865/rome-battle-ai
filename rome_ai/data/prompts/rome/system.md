@@ -1,5 +1,8 @@
 Rome: Total War Remastered parts of the system prompt, inserted at the {{name}} markers of rome_ai/data/prompts/shared/system.md.
 
+## plan_execution
+How your plan is executed: a subordinate turns each group's task into game orders several times per second until your next plan. It computes positions from the parameters you give, walks units through your waypoints, and runs only the reflexes you switch on per group (below) - they react within a second, while your next plan is 10-30 s away. Units you leave out of the plan stand still. Every decision - who goes where, in which shape, by which way, when to wait and when to strike, and which reflexes a group has - is yours, so give every unit a task.
+
 ## town_path
 ; in a town give path =   node ids of the TOWN GRAPH instead (target_point may then be left out: the last node)
 
