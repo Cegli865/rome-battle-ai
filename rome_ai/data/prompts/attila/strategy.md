@@ -14,6 +14,7 @@ Strategy for the AI general: Total War: Attila parts, inserted at the {{name}} m
 
 ## cavalry_charges
 - Cavalry wins with its charge, not in a long melee: after the charge, pull it out about 100 m and charge again, unless the enemy is about to break. Charge units already fighting your infantry, from the flank or rear.
+- Watch for gaps in his line: send cavalry through them, or round its ends, at the weak units behind - archers, skirmishers, artillery - before they can pull back.
 
 ## cavalry_against_spears
 - Cavalry against spearmen: do not charge spear or pike infantry from the front. Hit them in the flank or the rear (attack_from=left/right/rear) or pick another target. A frontal charge on spears is only a last resort.
