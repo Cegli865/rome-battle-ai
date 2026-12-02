@@ -10,7 +10,6 @@ the next report to the general shows."""
 
 from __future__ import annotations
 
-import json
 import re
 import threading
 
@@ -46,28 +45,81 @@ def overlay_text(session) -> dict:
 
     details = {}
     for u in mine:
-        out = ["REPORT " + _line(u, theirs_alive, state.recent_losses.get(u.id, 0), u.id in state.stuck,
-                                 state.goals.get(u.id), state.velocity.get(u.id), friends=mine_alive)]
+        parts = ["REPORT, as the general reads it\n" + _line(
+            u, theirs_alive, state.recent_losses.get(u.id, 0), u.id in state.stuck, state.goals.get(u.id),
+            state.velocity.get(u.id), friends=mine_alive)]
         group = next((g for g in plan.groups if u.id in g.unit_ids), None) if plan else None
-        if group is None:
-            out.append("GROUP none in the current plan")
-        else:
-            order = group.model_dump(exclude_defaults=True, exclude={"name", "unit_ids", "lookahead", "reflexes"})
-            out.append(f"GROUP '{group.name}' {json.dumps(order)}")
-            out.append("EXPECT " + " | ".join(f"{a.in_s}s {a.expect}" for a in group.lookahead))
-            out += [line.strip() for line in state.reflex_status if line.startswith(f"  '{group.name}' ")]
+        parts += _group(group, state.reflex_status) if group else ["GROUP none in the current plan"]
+        executor = []
         if u.id in ex.last:
             key, sent = ex.last[u.id]
-            out.append(f"EXECUTOR last order {key} at t={sent:.0f}s")
+            executor.append(f"LAST ORDER at t={sent:.0f}s: {_sent(key)}")
         if ex.paths.get(u.id):
-            out.append("EXECUTOR waypoints " + " ".join(f"({x:.0f},{y:.0f})" for x, y in ex.paths[u.id]))
+            executor.append("WAYPOINTS " + _value(ex.paths[u.id]))
+        if executor:
+            parts.append("\n".join(executor))
         mention = re.compile(rf"#{u.id}\b")
-        out += ["PREDICTED " + line.strip() for line in pred if mention.search(line)]
-        fields = u.model_dump(exclude_defaults=True, exclude={"id", "alliance", "name"})
-        out.append("STATE " + " ".join(f"{k}={round(v, 2) if isinstance(v, float) else v}" for k, v in fields.items()))
-        details[u.id] = "\n".join(out)
+        named = [line.strip() for line in pred if mention.search(line)]
+        if named:
+            parts.append("PREDICTED\n" + "\n".join("  " + line for line in named))
+        rest = u.model_dump(exclude_defaults=True, exclude={"id", "alliance", "name", "x", "y", "heading", "action",
+                                                            "soldiers", "max_soldiers", "morale", "fatigue"})
+        parts.append("\n".join(["STATE", f"  ({u.x:.0f},{u.y:.0f}) heading {u.heading:.0f}°, {u.action}",
+                                f"  {u.soldiers}/{u.max_soldiers} men, morale {u.morale:.0%}, fatigue {u.fatigue:.0%}",
+                                *_table(rest)]))
+        details[u.id] = "\n\n".join(parts)
     units = [(u.id, f"#{u.id} {u.name}  {u.action}  {u.soldiers}/{u.max_soldiers}") for u in mine]
     return {"header": "\n".join(head), "units": units, "details": details}
+
+
+def _group(group, reflex_status: list[str]) -> list[str]:
+    fields = group.model_dump(exclude_defaults=True, exclude={"name", "unit_ids", "lookahead", "reflexes"})
+    task = fields.pop("task")
+    for key, word in (("target_point", " to "), ("target_unit", " #"), ("target_building", " ")):
+        if key in fields:
+            task += word + _value(fields.pop(key))
+    head = _order(task, fields.pop("run", False), fields.pop("facing_deg", None))
+    parts = ["\n".join([f"GROUP '{group.name}': {head}", *_table(fields)]),
+             "EXPECTS\n" + "\n".join(f"  {a.in_s:>2} s  {a.expect}" for a in group.lookahead)]
+    prefix = f"  '{group.name}' reflex "
+    reflexes = [line[len(prefix):] for line in reflex_status if line.startswith(prefix)]
+    if reflexes:
+        parts.append("REFLEXES\n" + "\n".join("  " + line for line in reflexes))
+    return parts
+
+
+def _sent(key: tuple) -> str:
+    if key[0] == "move":
+        _, x, y, run, facing, width = key  # the de-dup key holds the point to the nearest 10 m
+        return _order(f"move to about ({x * 10},{y * 10})", run, facing) + (f", {width} men wide" if width else "")
+    if key[0] == "attack":
+        _, target, run, melee = key
+        return _order(f"attack #{target}" + (" hand to hand" if melee else ""), run, None)
+    if key[0] == "attack_building":
+        _, building, run = key
+        return _order(f"attack building {building}", run, None)
+    return " ".join(_value(v) for v in key)
+
+
+def _table(fields: dict) -> list[str]:
+    width = max(map(len, fields), default=0)
+    return [f"  {k:<{width}}  {_value(v)}" for k, v in fields.items()]
+
+
+def _order(what: str, run: bool, facing: float | None) -> str:
+    return what + (" at a run" if run else "") + ("" if facing is None else f", face {facing:.0f}°")
+
+
+def _value(v) -> str:
+    if isinstance(v, bool):
+        return "yes" if v else "no"
+    if isinstance(v, float):
+        return f"{round(v, 2):g}"
+    if isinstance(v, (list, tuple)):
+        if v and all(isinstance(n, (int, float)) for n in v):
+            return "(" + ",".join(f"{n:.0f}" for n in v) + ")"
+        return ", ".join(_value(n) for n in v)
+    return str(v)
 
 
 class Overlay:

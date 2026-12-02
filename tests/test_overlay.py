@@ -7,7 +7,7 @@ from unittest import mock
 
 from rome_ai.executor import Executor
 from rome_ai.general import NO_LOOKAHEAD, ClaudeCodeGeneral
-from rome_ai.overlay import overlay_text
+from rome_ai.overlay import _sent, overlay_text
 from rome_ai.plan import GroupOrder, Plan
 from rome_ai.protocol import BattleStart, State, Unit
 from rome_ai.server import BattleSession
@@ -47,15 +47,22 @@ class Snapshot(unittest.TestCase):
         self.assertEqual([i for i, _ in self.snap["units"]], [20101, 20102])
 
     def test_unit_in_a_group(self):
-        text = self.snap["details"][20101]
-        self.assertTrue(text.startswith("REPORT #20101 spears"), text)
-        self.assertIn("""GROUP 'centre' {"task": "attack", "target_unit": 10101""", text)
-        self.assertIn("EXPECT 2s (rule-based general: no look-ahead) | 5s", text)
-        self.assertIn("EXECUTOR last order", text)
-        self.assertIn("STATE category=infantry cls=heavy x=0.0 y=200.0", text)
+        parts = self.snap["details"][20101].split("\n\n")
+        self.assertTrue(parts[0].startswith("REPORT, as the general reads it\n#20101 spears"), parts[0])
+        self.assertEqual(parts[1], "GROUP 'centre': attack #10101\n  attack_type  melee")
+        self.assertEqual(parts[2].splitlines()[:2], ["EXPECTS", "   2 s  (rule-based general: no look-ahead)"])
+        self.assertEqual(parts[3], "LAST ORDER at t=300s: attack #10101 hand to hand")
+        self.assertEqual(parts[4].splitlines(), ["STATE", "  (0,200) heading 180°, idle",
+                                                 "  90/100 men, morale 100%, fatigue 0%", "  category  infantry",
+                                                 "  cls       heavy"])
 
     def test_unit_without_a_group(self):
         self.assertIn("GROUP none in the current plan", self.snap["details"][20102])
+
+
+class LastOrder(unittest.TestCase):
+    def test_move_point_from_the_de_dup_key(self):
+        self.assertEqual(_sent(("move", -1, 29, True, 180.0, None)), "move to about (-10,290) at a run, face 180°")
 
 
 class Recorder:
