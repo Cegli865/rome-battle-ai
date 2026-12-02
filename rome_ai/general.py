@@ -85,7 +85,10 @@ def _ensure_briefing(start: BattleStart, state: State) -> None:
 def _user_message(start: BattleStart, state: State, previous: Plan | None) -> str:
     _ensure_briefing(start, state)
     msg =describe(start, state, start.terrain, static=start.briefing is None)
-    if start.notes:
+    if start.notes and start.new_bridge:
+        t, n = start.notes[-1]
+        msg += f"\n\nYOUR LAST NOTE TO YOURSELF ({t:.0f}s): {n}"
+    elif start.notes:
         msg += "\n\nYOUR NOTES TO YOURSELF (from your last plans, oldest first):\n" + "\n".join(
             f"  {t:.0f}s: {n}" for t, n in start.notes[-NOTES_SHOWN:])
     if previous is not None:

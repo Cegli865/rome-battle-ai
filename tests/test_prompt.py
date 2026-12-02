@@ -79,6 +79,13 @@ class Prompt(GameData):
         check_expected(self, f"{self.game}_battle_report.txt",
                        first + "\n\n=== with a plan in force ===\n\n" + _user_message(start, state, plan))
 
+    def test_notes(self):
+        start, state = self.battle()
+        start.notes = [(10.0 * i, f"note {i}") for i in range(7)]
+        report = _user_message(start, state, None)
+        last = ["note 6"] if self.game == "attila" else [f"note {i}" for i in range(2, 7)]
+        self.assertEqual([f"note {i}" for i in range(7) if f"note {i}" in report], last)
+
     def test_plan_schema(self):
         check_expected(self, f"{self.game}_plan_schema.json",
                        json.dumps(plan_schema(self.game), indent=1, sort_keys=True) + "\n")

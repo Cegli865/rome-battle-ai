@@ -7,7 +7,7 @@ How your plan is executed: a subordinate turns each group's task into game order
 , use_ability with ability (true: units of the group switch on the ability with that key - from UNIT TYPES - when it is ready, or only once an enemy is closer than ability_enemy_within_m; false: switch a formation off; the unit list shows the ability that is ON)
 
 ## note
-Note (required): end every plan with a short note to yourself - your next plans see your last notes, while the earlier reports are not kept. Write what you would want to remember: the idea you are following, what the enemy keeps doing, what worked or failed.
+Note (required): end every plan with a short note to yourself - your next plan sees only your last note, while the earlier reports and notes are not kept. Write it as your whole memory of the battle: the idea you are following, what the enemy keeps doing, what worked or failed - carry forward what still matters from your last note.
 
 ## conditions
 Look-ahead (required in every group): three entries, for 2, 5 and 10 s from now - what you expect the group to face or do by then, and the condition that answers it (null when nothing needs answering). Extra conditions not tied to a moment go in the group's conditions list.

@@ -770,7 +770,7 @@
    "type": "string"
   },
   "note": {
-   "description": "A short note (1-2 sentences) to yourself for your next plans - your memory of this battle: what you are trying over the next minute, what the enemy keeps doing, what worked or failed (e.g. 'his cavalry went round our west end twice - keep the reserve there'; 'chasing over the bridge cost us 2 units - stay on our bank'). Your last notes are shown in every report",
+   "description": "A short note (1-3 sentences) to yourself - your whole memory of this battle, as the next report shows only this note: what you are trying over the next minute, what the enemy keeps doing, what worked or failed (e.g. 'his cavalry went round our west end twice - keep the reserve there'). Carry forward what still matters from your last note",
    "title": "Note",
    "type": "string"
   },

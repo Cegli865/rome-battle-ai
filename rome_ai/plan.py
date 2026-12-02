@@ -350,6 +350,10 @@ ATTILA_ONLY_FIELDS = {"Plan": ["remove_groups"], "GroupOrder": ["ability", "cond
                       "Lookahead": ["condition"]}
 ATTILA_ONLY_MODELS = ["Condition", "ConditionOrder"]
 ATTILA_DESCRIPTIONS = {
+    ("Plan", "note"): "A short note (1-3 sentences) to yourself - your whole memory of this battle, as the next report "
+                      "shows only this note: what you are trying over the next minute, what the enemy keeps doing, "
+                      "what worked or failed (e.g. 'his cavalry went round our west end twice - keep the reserve "
+                      "there'). Carry forward what still matters from your last note",
     ("Plan", "groups"): "Only the groups whose orders you change or add. A group with the name of a group in force "
                         "replaces it; a unit you put in a group leaves its old group. Groups you leave out keep their "
                         "orders, conditions and progress",
