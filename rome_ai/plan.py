@@ -390,6 +390,20 @@ ATTILA_DESCRIPTIONS = {
 ATTILA_DESCRIPTIONS |= {("ConditionOrder", f): t for (m, f), t in ATTILA_DESCRIPTIONS.items() if m == "GroupOrder"}
 
 
+def _model_without(model: type[BaseModel], drop: set[str], **types) -> type[BaseModel]:
+    """A copy of model without the fields in drop, under the same name so that the schema names it as before; types
+    gives a field another type."""
+    return create_model(model.__name__, __config__=model.model_config, __doc__=model.__doc__,
+                        **{n: (types.get(n, f.annotation), copy.copy(f)) for n, f in model.model_fields.items()
+                           if n not in drop})
+
+
+# The Anthropic API and OpenAI backends give Rome a model, not plan_schema. This copy leaves out the fields of Attila's
+# new bridge, so that Rome is offered what it was offered before them; its answer is then read as a Plan.
+ROME_API_PLAN = _model_without(Plan, {"remove_groups"}, groups=list[_model_without(
+    GroupOrder, {"conditions", "target_set", "place"}, lookahead=list[_model_without(Lookahead, {"condition"})])])
+
+
 def _drop_fields(schema: dict, fields: dict[str, list[str]]) -> None:
     for model, names in fields.items():
         d = schema if model == "Plan" else schema["$defs"][model]

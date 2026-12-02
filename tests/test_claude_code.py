@@ -69,6 +69,9 @@ class Processes(unittest.TestCase):
         started = self.run_plans("rome-remastered", 4)
         self.assertEqual([p.answered for p in started], [3, 1])
 
+    def test_rome_starts_no_process_before_a_plan_needs_it(self):
+        self.assertEqual([p.answered for p in self.run_plans("rome-remastered", 3)], [3])
+
     def test_a_new_briefing_does_not_use_the_process_started_for_the_old_one(self):
         started = self.run_plans("attila", 2, change_briefing_after=1)
         self.assertEqual([p.answered for p in started], [1, 0, 1, 0])

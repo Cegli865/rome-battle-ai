@@ -20,7 +20,7 @@ from typing import Protocol
 
 from .describe import describe
 from .geometry import alive, centroid, dist, nearest
-from .plan import ROME_ONLY_FIELDS, GroupOrder, Lookahead, Plan, plan_schema
+from .plan import ROME_API_PLAN, ROME_ONLY_FIELDS, GroupOrder, Lookahead, Plan, plan_schema
 
 # the rule-based general does not look ahead: the required look-ahead entries say so
 NO_LOOKAHEAD = [Lookahead(in_s=t, expect="(rule-based general: no look-ahead)") for t in (2, 5, 10)]
@@ -286,21 +286,20 @@ class ClaudeGeneral:
     def __init__(self, model: str = "claude-opus-5-5", effort: str = "low") -> None:
         import anthropic
 
-        # A stalled call must end, so that the fallback to the game's AI can start: the SDK would wait 10 minutes and
-        # try twice more. A plan older than a minute is out of date, and the plan loop asks again on its next cycle.
-        self.client = anthropic.AsyncAnthropic(timeout=60.0, max_retries=0)
+        self.client = anthropic.AsyncAnthropic()
+        # Attila: a stalled call must end, so that the fallback to the game's AI can start: the SDK would wait 10 minutes
+        # and try twice more. A plan older than a minute is out of date, and the plan loop asks again on its next cycle.
+        self.new_bridge_client = self.client.with_options(timeout=60.0, max_retries=0)
         self.model = model
         # Battles run in real time: low effort keeps latency down. Raise it
         # (or pause the game while thinking) if the plans are too naive.
         self.effort = effort
 
     async def plan(self, start: BattleStart, state: State, previous: Plan | None, message: str) -> Plan:
+        system = system_prompt(self.system, self.rules, start.briefing, self.strategy)
         request = dict(
             model=self.model,
             max_tokens=16000,
-            # the same for the whole battle, and plans come less than the cache's 5 minutes apart
-            system=[{"type": "text", "text": system_prompt(self.system, self.rules, start.briefing, self.strategy),
-                     "cache_control": {"type": "ephemeral"}}],
             messages=[{"role": "user", "content": message}],
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
@@ -309,14 +308,17 @@ class ClaudeGeneral:
             import anthropic
 
             schema = anthropic.transform_schema(plan_schema(start.game))
-            response = await self.client.beta.messages.create(
-                **request, output_config={"effort": self.effort, "format": {"type": "json_schema", "schema": schema}})
+            response = await self.new_bridge_client.beta.messages.create(
+                **request, output_config={"effort": self.effort, "format": {"type": "json_schema", "schema": schema}},
+                # the same for the whole battle, and plans come less than the cache's 5 minutes apart
+                system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}])
             text = next((b.text for b in response.content if b.type == "text"), None)
             plan = Plan.model_validate_json(text) if text is not None and response.stop_reason != "refusal" else None
         else:
-            response = await self.client.beta.messages.parse(**request, output_format=Plan,
+            response = await self.client.beta.messages.parse(**request, system=system, output_format=ROME_API_PLAN,
                                                              output_config={"effort": self.effort})
-            plan = response.parsed_output if response.stop_reason != "refusal" else None
+            parsed = response.parsed_output if response.stop_reason != "refusal" else None
+            plan = Plan.model_validate(parsed.model_dump()) if parsed is not None else None
         if plan is None:
             raise RuntimeError(f"no plan (stop_reason={response.stop_reason})")
         u = response.usage
@@ -465,7 +467,7 @@ class ClaudeCodeGeneral:
             await self.close()  # don't reuse a process in an unknown state
             raise
         self.proc_plans += 1
-        if self.proc_plans >= limit and self.spare is None:
+        if start.new_bridge and self.proc_plans >= limit and self.spare is None:
             self.spare = (key, asyncio.create_task(self._spawn(start.game, system)))
         return self._finish(res, messages)
 
@@ -582,12 +584,12 @@ class OpenAIGeneral:
                 {"role": "system", "content": system_prompt(self.system, self.rules, start.briefing, self.strategy)},
                 {"role": "user", "content": message},
             ],
-            response_format=Plan,
+            response_format=Plan if start.new_bridge else ROME_API_PLAN,
         )
         parsed = response.choices[0].message.parsed
         if parsed is None:
             raise RuntimeError("no plan from model")
-        return parsed
+        return Plan.model_validate(parsed.model_dump())
 
     async def _plan_json_mode(self, start: BattleStart, message: str) -> Plan:
         from pydantic import ValidationError
