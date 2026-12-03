@@ -5,9 +5,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import tempfile
 import unittest
+from unittest import mock
 
-from rome_ai.general import ClaudeCodeGeneral
+from rome_ai.general import ClaudeCodeGeneral, _find_claude_cli
 from rome_ai.plan import Plan
 from rome_ai.protocol import BattleStart, State
 
@@ -113,3 +116,16 @@ class Effort(unittest.TestCase):
         args, env = self.args("claude-haiku-4-5")
         self.assertFalse("--effort" in args)
         self.assertEqual(env["MAX_THINKING_TOKENS"], "0")
+
+
+class FindClaude(unittest.TestCase):
+    def test_the_newest_copy_in_the_windows_desktop_app_is_found(self):
+        with tempfile.TemporaryDirectory() as data:
+            old, new = (os.path.join(data, "Claude-Data", "claude_a", "claude-code", version, "b", "claude.exe")
+                        for version in ("2.1.330", "2.1.334"))
+            for path in (old, new):
+                os.makedirs(os.path.dirname(path))
+                open(path, "w").close()
+            os.utime(old, (0, 0))
+            with mock.patch.dict(os.environ, {"PATH": "", "HOME": data, "USERPROFILE": data, "LOCALAPPDATA": data}):
+                self.assertEqual(os.path.normpath(_find_claude_cli()), new)

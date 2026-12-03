@@ -89,7 +89,8 @@ SERVER = (
             "The address of an OpenAI-compatible server for the openai backend, e.g. Ollama on this computer: "
             "http://localhost:11434/v1. Empty: OpenAI itself."),
     Setting("claude_bin", "--claude-bin", "claude-code only: the claude program",
-            "The path of the claude program for the claude-code backend, when it is not on PATH."),
+            "The path of the claude program for the claude-code backend, when it is not on PATH nor in the Claude "
+            "desktop app."),
     Setting("attila_abilities", "--attila-abilities", "abilities of a modded Attila",
             "A JSON file of unit abilities for a modded Attila, laid out as rome_ai/data/attila_abilities.json. "
             "Its entries add to or replace the built-in ones."),

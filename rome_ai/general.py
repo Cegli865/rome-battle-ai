@@ -337,7 +337,9 @@ def _find_claude_cli() -> str:
     if found:
         return found
     # the copy bundled with the Claude desktop app (path changes with each update)
-    bundled = sorted(glob.glob(os.path.expanduser("~/.config/Claude/claude-code/*/*/claude")), key=os.path.getmtime)
+    bundled = sorted(glob.glob(os.path.expanduser("~/.config/Claude/claude-code/*/*/claude"))
+                     + glob.glob(os.path.expandvars("$LOCALAPPDATA/Claude-Data/claude_*/claude-code/*/*/claude.exe")),
+                     key=os.path.getmtime)
     if bundled:
         return bundled[-1]
     raise SystemExit("claude CLI not found; install Claude Code or pass --claude-bin")
@@ -438,7 +440,6 @@ class ClaudeCodeGeneral:
             log.debug("conversation reached %d plans - starting a fresh one", self.proc_plans)
             await self._end_conversation()
         if self.proc is None or self.proc.returncode is not None or self.proc_system != key:
-            # a new battle, or the briefing changed (e.g. the town graph arrived): a new conversation
             await self._end_conversation()
             self.proc = await self._take_spare(key) or await self._spawn(start.game, system)
             self.proc_system = key
@@ -507,7 +508,7 @@ class ClaudeCodeGeneral:
             self.plans, self.tokens_in, self.tokens_out, self.cost_usd,
         )
         data = res.get("structured_output")
-        if data is None:  # fall back to JSON in the text result
+        if data is None:
             text = res.get("result", "")
             data = json.loads(text[text.find("{") : text.rfind("}") + 1])
         return Plan.model_validate(_with_swallowed_fields(data))
