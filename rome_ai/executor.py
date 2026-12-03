@@ -7,7 +7,7 @@ through their waypoints, and
 runs the reflexes the plan switched on for a group, which need a reaction faster than the general
 can re-plan:
   attack_from     go round to the target's left / right / rear, then charge
-  on_target_lost  "nearest": a new target when the old one dies or routs
+  on_target_lost  "nearest": a new target when the old one dies or routs and cannot rally
   engage_within_m attack enemies that come this close to the unit's place, then go back
   keep_range_m    back off from enemies closer than this, but not out of a melee that no other unit of ours shares;
                   in Attila not from a much faster enemy either
@@ -20,7 +20,7 @@ from __future__ import annotations
 import math
 
 from . import units_attila
-from .geometry import centroid, dist, surrounded, unit_vec
+from .geometry import can_rally, centroid, dist, surrounded, unit_vec
 from .plan import GroupOrder, Plan
 from .protocol import ATTILA_ORDERS, Attack, AttackBuilding, BattleStart, DropEngine, Rally, SpecialAbility, Withdraw, FireAtWill, Formation, Halt, Move, Order, Skirmish, State, Unit
 
@@ -260,7 +260,7 @@ class Executor:
                 t = by_id.get(self.targets.get(u.id, g.target_unit)) if g.target_unit is not None else None
             if t is not None and t.alliance == self.start.ai_alliance:
                 t = None
-            if t is None or t.action in ("dead", "routing") or t.soldiers <= 0:
+            if t is None or (t.action in ("dead", "routing") and not can_rally(t)) or t.soldiers <= 0:
                 t = None
                 if g.on_target_lost == "nearest" and self.foes:
                     t = min(self.foes, key=lambda f: dist(u, f))
@@ -290,10 +290,10 @@ class Executor:
         return out
 
     def _set_target(self, u: Unit, name: str, by_id) -> Unit | None:
-        """Kept while it fights, so that a charge is not turned aside; then the nearest of the set."""
+        """Kept while it fights or can rally, so that a charge is not turned aside; then the nearest of the set."""
         ids = self.reflexes.named.get(name, set())
         t = by_id.get(self.targets.get(u.id))
-        if t is not None and t.id in ids and t in self.foes:
+        if t is not None and t.id in ids and (t in self.foes or can_rally(t)):
             return t
         alive = [f for f in self.foes if f.id in ids]
         if not alive:

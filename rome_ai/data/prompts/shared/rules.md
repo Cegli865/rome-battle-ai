@@ -18,6 +18,7 @@ group that breaks one.
 {{fatigue}}
 {{abilities}}
 {{withdraw}}
+{{routers}}
 {{hiding}}
 {{every_unit}}
 - Hard rule for the general: whenever any enemy unit is within 200 m of the general, every order you give the general's unit has run=true - no exceptions, even for a short move inside your own formation. A walking general is caught by enemy cavalry.

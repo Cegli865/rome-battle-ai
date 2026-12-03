@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 
-from .geometry import centroid, dist
+from .geometry import can_rally, centroid, dist
 from .plan import Condition, Event, GroupOrder, Plan, Reflex, Target
 from .protocol import BattleStart, State, Unit
 
@@ -167,7 +167,8 @@ class ReflexEngine:
         elif e.type == "routed":
             pool = mine if (e.side or "ally") == "ally" else theirs
             if pool is theirs:  # enemies holds fighting units only, so a routed enemy would never be seen
-                pool = self._select(enemy, [u for u in state.units if u.alliance != self.start.ai_alliance], g)
+                pool = self._select(enemy, [u for u in state.units if u.alliance != self.start.ai_alliance
+                                            and not can_rally(u)], g)
             for u in pool:
                 if u.action in ("routing", "dead") or u.soldiers <= 0:
                     foe = min((f for f in theirs if _fighting(f)), key=lambda f: dist(f, u), default=None)

@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 
 from . import units_attila
-from .geometry import SURROUNDED_M, alive, bearing, centroid, compass, dist, nearest, surrounded
+from .geometry import SURROUNDED_M, alive, bearing, can_rally, centroid, compass, dist, nearest, surrounded
 from .protocol import BattleStart, State, Unit
 
 
@@ -185,6 +185,12 @@ def _line(u: Unit, enemies: list[Unit], lost: int = 0, stuck: bool = False,
             f"#{f.id} {_CAT.get(f.category, f.category)} {dist(u, f):.0f}m {f.action}"
             + (" at a RUN" if f.order_run and f.action not in ("melee", "running") else "") for f in attackers)
     return s
+
+
+def _rallying(u: Unit, mine: list[Unit]) -> str:
+    s = f"#{u.id} ({u.x:.0f},{u.y:.0f}) {u.soldiers} men"
+    e = nearest(u, mine)
+    return s + (f", {dist(u, e):.0f}m from your #{e.id}" if e is not None else "")
 
 
 SHOOTER_RANGE_M = 100.0  # below it, a melee unit's missiles are darts or javelins thrown just before contact
@@ -600,7 +606,10 @@ def describe(start: BattleStart, state: State, terrain=None, static: bool = True
     lines += ["  " + _line(u, mine_alive, state.recent_losses.get(u.id, 0), velocity=state.velocity.get(u.id),
                            rostered=u.id in start.roster) for u in theirs_alive if u.id not in grouped]
     lines += ["  " + _together_line(g, mine_alive, state) for g in together]
-    gone = [u for u in theirs if u not in theirs_alive]
+    rallying = [u for u in theirs if can_rally(u)]
+    if rallying:
+        lines.append("  routing, can still rally (broken): " + ", ".join(_rallying(u, mine_alive) for u in rallying))
+    gone = [u for u in theirs if u not in theirs_alive and u not in rallying]
     if gone:
         lines.append("  out of action: " + ", ".join(f"#{u.id} {u.name} ({u.action})" for u in gone))
     lines += _off_field(state, start.ai_alliance, False)

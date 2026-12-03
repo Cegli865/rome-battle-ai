@@ -9,6 +9,9 @@ Game rules for the AI general: Total War: Attila parts, inserted at the {{name}}
 ## withdraw
 - No unit can leave the battlefield: there is no withdraw order. A unit with keep_range_m backs off from enemies that come near, for as long as it is set, except in the cases that keep_range_m names.
 
+## routers
+- A routing enemy unit is broken or shattered. A broken unit can rally and fight again: the report lists it under "routing, can still rally (broken)" with its place. A shattered unit never comes back: it is out of action. An attack on a broken unit keeps after it until it is shattered, and only then does on_target_lost act. A routed condition on enemies fires only when an enemy is shattered.
+
 ## fatigue
 - Fatigue: running and fighting tire units, and tired units fight worse and break sooner. Each unit line shows the game's fatigue state once a unit is no longer fresh: active, winded, tired, very tired, exhausted. Units recover quickly while they stand still: a winded unit is fresh again within about a minute.
 

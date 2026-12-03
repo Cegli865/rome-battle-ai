@@ -25,6 +25,11 @@ def alive(units: Iterable[Unit]) -> list[Unit]:
     return [u for u in units if u.action not in ("dead", "routing") and u.soldiers > 0]
 
 
+def can_rally(u: Unit) -> bool:
+    """Attila: a broken unit can rally and fight again; a shattered one never does."""
+    return u.action == "routing" and u.morale_state == "broken" and u.soldiers > 0
+
+
 def unit_vec(dx: float, dy: float) -> tuple[float, float]:
     n = math.hypot(dx, dy) or 1.0
     return dx / n, dy / n

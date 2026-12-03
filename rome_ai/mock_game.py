@@ -110,7 +110,7 @@ class SimUnit:
             formation = FORMATION_CODES.get(self.ability_on, UNKNOWN_FORMATION)
         return unit.model_copy(update=dict(
             game_class=self.game_class,
-            morale_state="broken" if self.action == "routing" else MORALE_STATES[min(6, 2 + int(self.morale * 5))],
+            morale_state="shattered" if self.action == "routing" else MORALE_STATES[min(6, 2 + int(self.morale * 5))],
             fatigue_state=next((name for limit, name in FATIGUE_STATES if self.fatigue >= limit), "fresh"),
             width_m=self.soldiers / 4 * (2.4 if self.category in ("cavalry", "general") else 1.2),
             abilities=self.abilities or None, ability_active=self.ability_on is not None,

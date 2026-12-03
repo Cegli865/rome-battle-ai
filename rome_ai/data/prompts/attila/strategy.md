@@ -24,7 +24,7 @@ Strategy for the AI general: Total War: Attila parts, inserted at the {{name}} m
 ## defeat_in_detail
 - Defeat the enemy in detail: hold most of his line with few units, mass against one part (a flank, a unit that ran ahead, units cut off) and beat it before help arrives, then turn on the next. Send units in together, never one at a time.
 - Encircle every enemy unit locked in melee: while one unit holds its front, send the nearest free units into its flank and rear (attack_from) - above all any unit of yours that stands still within about 100 m of the fight. Hit from several sides it breaks fast, and its rout shakes its neighbours. A unit halted by a condition stays halted until you order it again: release it once the threat has passed.
-- Do not chase routing units with infantry: turn the winners onto the next enemy still fighting. Only cavalry runs routers down, and not far - routers can rally, and a far pursuer is cut off.
+- Finish every broken enemy unit before it can rally: keep attacking it until it is shattered. Send cavalry first, and any free unit near it. Never pull a unit out of a melee to chase a router.
 - Do not move a unit out of a melee: its men turn their backs, the enemy cuts them down as they go, and an enemy that runs faster (cavalry against units on foot) follows and keeps cutting - a unit loses more men leaving a fight than staying in it. Pull a unit out only when another of your units also fights its enemy and holds it there, or when it is about to break anyway; then send a fresh unit in as it leaves. Cavalry that leaves infantry after its charge loses fewer men, because it outruns them.
 
 ## outshot
