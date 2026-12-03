@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import unittest
 
-from rome_ai.plan import Condition, ConditionOrder, GroupOrder, Lookahead, Plan, UnitGroup, plan_schema
+from pydantic import ValidationError
+
+from rome_ai.plan import ATTILA, Condition, ConditionOrder, GroupOrder, Lookahead, Plan, UnitGroup, plan_schema
 from rome_ai.protocol import BattleStart, State, Unit
 from rome_ai.reflexes import ReflexEngine
 
@@ -73,3 +75,28 @@ class Schema(unittest.TestCase):
         defs = plan_schema("rome-remastered")["$defs"]
         self.assertNotIn("Condition", defs)
         self.assertNotIn("conditions", defs["GroupOrder"]["properties"])
+
+    def test_attila_does_not_require_attack_type_of_a_move(self):
+        attila, rome = plan_schema("attila")["$defs"], plan_schema("rome-remastered")["$defs"]
+        self.assertNotIn("attack_type", attila["GroupOrder"]["required"] + attila["ConditionOrder"]["required"])
+        self.assertIn("attack_type", rome["GroupOrder"]["required"])
+
+    def test_attila_looks_ahead_only_to_the_moments_it_answers(self):
+        attila, rome = plan_schema("attila")["$defs"], plan_schema("rome-remastered")["$defs"]
+        self.assertNotIn("lookahead", attila["GroupOrder"]["required"])
+        self.assertNotIn("minItems", attila["GroupOrder"]["properties"]["lookahead"])
+        self.assertEqual(rome["GroupOrder"]["properties"]["lookahead"]["minItems"], 3)
+
+
+class LookaheadCount(unittest.TestCase):
+    group = {"name": "archers", "unit_ids": [10101], "task": "halt",
+             "lookahead": [{"in_s": 5, "expect": "cavalry comes", "condition": None}]}
+
+    def test_an_attila_answer_may_give_fewer_moments(self):
+        self.assertEqual(len(GroupOrder.model_validate(self.group, context=ATTILA).lookahead), 1)
+        self.assertEqual(GroupOrder.model_validate({k: v for k, v in self.group.items() if k != "lookahead"},
+                                                   context=ATTILA).lookahead, [])
+
+    def test_a_rome_answer_still_needs_three(self):
+        with self.assertRaises(ValidationError):
+            GroupOrder.model_validate(self.group)

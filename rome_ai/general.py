@@ -21,7 +21,7 @@ from typing import Protocol
 
 from .describe import describe
 from .geometry import alive, centroid, dist, nearest
-from .plan import ROME_API_PLAN, ROME_ONLY_FIELDS, GroupOrder, Lookahead, Plan, plan_schema
+from .plan import ATTILA, ROME_API_PLAN, ROME_ONLY_FIELDS, GroupOrder, Lookahead, Plan, plan_schema
 
 # the rule-based general does not look ahead: the required look-ahead entries say so
 NO_LOOKAHEAD = [Lookahead(in_s=t, expect="(rule-based general: no look-ahead)") for t in (2, 5, 10)]
@@ -314,7 +314,8 @@ class ClaudeGeneral:
                 # the same for the whole battle, and plans come less than the cache's 5 minutes apart
                 system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}])
             text = next((b.text for b in response.content if b.type == "text"), None)
-            plan = Plan.model_validate_json(text) if text is not None and response.stop_reason != "refusal" else None
+            plan = (Plan.model_validate_json(text, context=ATTILA)
+                    if text is not None and response.stop_reason != "refusal" else None)
         else:
             response = await self.client.beta.messages.parse(**request, system=system, output_format=ROME_API_PLAN,
                                                              output_config={"effort": self.effort})
@@ -367,7 +368,7 @@ class ClaudeCodeGeneral:
         self.cost_usd = 0.0  # what the same calls would cost on the API; on a subscription they count toward plan limits
         self.model = model
         self.effort = effort
-        # one `claude` process per battle (stream-json in/out, the conversation goes on) unless fresh_process
+        # one `claude` process per conversation of CONVERSATION_PLANS plans (stream-json in/out), unless fresh_process
         self.fresh_process = fresh_process
         self.proc: asyncio.subprocess.Process | None = None
         self.proc_system: tuple | None = None  # (battle, system prompt) the running process was started for
@@ -519,7 +520,9 @@ class ClaudeCodeGeneral:
         if data is None:  # fall back to JSON in the text result
             text = res.get("result", "")
             data = json.loads(text[text.find("{") : text.rfind("}") + 1])
-        return Plan.model_validate(_with_swallowed_fields(data) if new_bridge else data)
+        if new_bridge:
+            return Plan.model_validate(_with_swallowed_fields(data), context=ATTILA)
+        return Plan.model_validate(data)
 
     async def _plan_fresh(self, start: BattleStart, message: str) -> Plan:
         """The old way: a new `claude -p` for every plan."""

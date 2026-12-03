@@ -79,8 +79,9 @@ def _group(group, reflex_status: list[str]) -> list[str]:
         if key in fields:
             task += word + _value(fields.pop(key))
     head = _order(task, fields.pop("run", False), fields.pop("facing_deg", None))
-    parts = ["\n".join([f"GROUP '{group.name}': {head}", *_table(fields)]),
-             "EXPECTS\n" + "\n".join(f"  {a.in_s:>2} s  {a.expect}" for a in group.lookahead)]
+    parts = ["\n".join([f"GROUP '{group.name}': {head}", *_table(fields)])]
+    if group.lookahead:
+        parts.append("EXPECTS\n" + "\n".join(f"  {a.in_s:>2} s  {a.expect}" for a in group.lookahead))
     prefixes = [f"  '{group.name}' {kind} " for kind in ("reflex", "condition")]
     reflexes = [line[len(p):] for line in reflex_status for p in prefixes if line.startswith(p)]
     if reflexes:
