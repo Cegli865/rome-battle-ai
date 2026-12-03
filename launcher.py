@@ -94,9 +94,6 @@ SERVER = (
             "For the claude-code backend. no: one claude process answers a few plans in a row and sees the "
             "previous ones. yes: a new claude process for every plan, which is slower to start.",
             YES_NO),
-    Setting("prompts", "--prompts", "your own prompt files",
-            "A folder of your own prompt files (system prompt, rules, strategy), laid out as rome_ai/data/prompts. "
-            "Empty: the built-in ones."),
     Setting("attila_abilities", "--attila-abilities", "abilities of a modded Attila",
             "A JSON file of unit abilities for a modded Attila, laid out as rome_ai/data/attila_abilities.json. "
             "Its entries add to or replace the built-in ones."),

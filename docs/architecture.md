@@ -171,7 +171,7 @@ With `--army player`, the general commands the player's army in Attila, and the 
 - In a shared file, `{game}` becomes the game's name, and `{{name}}` becomes the section `## name` of the same file in the game's folder. A marker whose section the game does not have inserts nothing.
 - A game section with no marker in the shared file stops the server with a `ValueError`, so a misspelt name cannot drop text silently.
 - Only the bullet lines (`- ` or `* `) of the rules and the strategy reach the model (`general.rule_lines`). Headings and other lines are notes for people.
-- The files are read again before every battle. `--prompts DIR` reads another folder with the same layout.
+- The files are read again before every battle.
 
 ### Model backends
 

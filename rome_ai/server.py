@@ -36,7 +36,6 @@ log = logging.getLogger("rome_ai")
 MAX_LINE = 16 * 1024 * 1024  # terrain messages from the hook are ~0.5-1 MB on one line
 
 
-PROMPTS = prompts.PROMPTS  # the folder of the system prompt, game rules and tactical advice
 OVERLAY: Overlay | None = None
 LOG_DIR = Path(__file__).resolve().parents[1] / "logs"
 ARMY = "ai"  # the army the general commands: the AI's, or (Attila only) the player's against the game's own AI
@@ -105,7 +104,7 @@ class BattleSession:
         self.positions.clear()
         msg.game = self.game
         for kind in ("system", "rules", "strategy"):  # re-read every battle so edits apply without a restart
-            setattr(self.general, kind, prompts.load(kind, self.game, PROMPTS))
+            setattr(self.general, kind, prompts.load(kind, self.game))
         from .general import rule_lines
 
         n_rules = len(rule_lines(self.general.rules).splitlines())
@@ -125,7 +124,7 @@ class BattleSession:
             self.game,
             "settlement" if msg.map.settlement else f"type {msg.battle_type}",
             "AI attacks" if not msg.player_is_attacker else "AI defends",
-            msg.ai_alliance, n_rules, n_strategy, PROMPTS,
+            msg.ai_alliance, n_rules, n_strategy, prompts.PROMPTS,
         )
 
     def _log_event(self, kind: str, **data) -> None:
@@ -714,7 +713,7 @@ async def serve(host: str, port: int, general: General, plan_interval: float) ->
 
 
 def main() -> None:
-    global PROMPTS, OVERLAY, ARMY
+    global OVERLAY, ARMY
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--backend", choices=["claude", "claude-code", "openai", "deepseek", "rule"], default="rule")
     p.add_argument("--model")
@@ -723,7 +722,6 @@ def main() -> None:
     p.add_argument("--claude-bin", help="path to the claude CLI (claude-code backend)")
     p.add_argument("--fresh-process", action="store_true",
                    help="claude-code: start a new claude process for every plan instead of one per battle")
-    p.add_argument("--prompts", type=Path, help=f"folder of the prompt files, laid out as the default {PROMPTS}")
     p.add_argument("--attila-abilities", type=Path, help="JSON file of Attila abilities for a modded game, laid out "
                    f"as {units_attila.ABILITY_FILE}: its entries add to or replace the default ones")
     p.add_argument("--army", choices=["ai", "player"], default="ai",
@@ -739,8 +737,6 @@ def main() -> None:
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     for noisy in ("httpx", "httpcore", "anthropic", "openai"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
-    if a.prompts:
-        PROMPTS = a.prompts
     ARMY = a.army
     if a.attila_abilities:
         units_attila.add_abilities(a.attila_abilities)
