@@ -1,0 +1,15 @@
+UNIT TYPES IN THIS BATTLE (from the game's data; speeds are top speeds on open flat ground - use them to judge how soon enemy units can reach a point and who can catch whom; CHARGE is the speed of the last dash into the enemy):
+  archers: infantry missile; missile arrow attack 3, range 160m, ammo 30; melee attack 3 charge 1; armour 1 defence 2 shield 0; morale 3 normal discipline, untrained; hides in long grass; speed walk 2.2 m/s, RUN 4.5 m/s (100 m in 22 s running), CHARGE 5.4 m/s
+  equites: cavalry light; attack 6 charge 4; armour 4 defence 3 shield 3; morale 7 normal discipline, trained; formations: wedge; inspires nearby units; general's bodyguard; speed walk 5.0 m/s, RUN 10.0 m/s (100 m in 10 s running), CHARGE 12.0 m/s
+  hastati: infantry heavy; missile pilum attack 7, range 35m, ammo 2 (throws before charging, thrown weapon, armour-piercing); melee attack 7 charge 2; armour 5 defence 5 shield 4; morale 9 normal discipline, trained; formations: wedge; hides in forest; hardy (tires slowly); WARCRY ability (use_ability: big attack bonus for a short time, unit stands still while shouting); speed walk 2.2 m/s, RUN 4.5 m/s (100 m in 22 s running), CHARGE 5.4 m/s
+  onager: siege missile; missile onager attack 65, range 300m, ammo 25 (armour-piercing, area attack); crew melee attack 3 charge 1; armour 1 defence 2 shield 0; morale 3 normal discipline, untrained; frightens enemy infantry; speed: very slow while it moves with its machines (about 0.5 m/s, pushed by the crew); only the crew on foot, once the machines are gone or left behind: walk 1.5 m/s, RUN 3.0 m/s (100 m in 33 s running), CHARGE 3.6 m/s
+  triarii: infantry spearmen; attack 7 charge 4 (spear (good against cavalry), light spear); armour 7 defence 7 shield 4; morale 12 disciplined discipline, highly_trained; formations: phalanx; very hardy (tires very slowly); speed walk 2.0 m/s, RUN 4.0 m/s (100 m in 25 s running), CHARGE 4.8 m/s
+  unknown type: no data
+hastati: range 35.0, spacing 1.2, frontage 48.0
+triarii: range None, spacing 1.0, frontage 20.0
+archers: range 160.0, spacing 1.6, frontage 48.0
+onager: range 300.0, spacing 6.0, frontage None
+equites: range None, spacing 2.4, frontage 36.0
+unknown type: range None, spacing 1.2, frontage 12.0
+gaps: ['#1-#2 gap 23m', '#2 17m ahead of #1', '#2-#3 gap 10m', '#3-#5 gap 147m', '#5 68m ahead of #3', '#5-#6 gap 73m', '#6 24m ahead of #5']
+gaps facing north: ['#1-#2 gap 26m', '#2-#3 gap 6m', '#3 23m behind #2', '#3-#5 gap 158m', '#5 20m ahead of #3', '#5-#6 gap 76m']

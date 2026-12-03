@@ -1,0 +1,60 @@
+; Made-up unit types in the export_descr_unit.txt format, for the tests. Not from the game.
+type             hastati
+category         infantry
+class            heavy
+formation        1.2, 1.2, 2.4, 2.4, 3, square, testudo, wedge
+stat_pri         7, 2, pilum, 35, 2, thrown, blade, piercing, sword, 25 ,1
+stat_pri_attr    prec, thrown, ap
+stat_sec         7, 2, no, 0, 0, melee, blade, piercing, sword, 25 ,1
+stat_sec_attr    no
+stat_pri_armour  5, 5, 4, metal
+stat_mental      9, normal, trained
+attributes       sea_faring, hide_forest, hardy, warcry
+
+type             triarii
+category         infantry
+class            spearmen
+formation        1, 1, 2, 2, 4, square, phalanx
+stat_pri         7, 4, no, 0, 0, melee, simple, piercing, spear, 25 ,1
+stat_pri_attr    spear, light_spear
+stat_sec         0, 0, no, 0, 0, no, melee_simple, blunt, none, 25 ,1
+stat_sec_attr    no
+stat_pri_armour  7, 7, 4, metal
+stat_mental      12, disciplined, highly_trained
+attributes       very_hardy
+
+type             archers
+category         infantry
+class            missile
+formation        1.6, 1.6, 3.2, 3.2, 2, square
+stat_pri         3, 3, arrow, 160, 30, missile, simple, piercing, none, 25 ,1
+stat_pri_attr    no
+stat_sec         3, 1, no, 0, 0, melee, simple, piercing, knife, 25 ,1
+stat_sec_attr    no
+stat_pri_armour  1, 2, 0, flesh
+stat_mental      3, normal, untrained
+attributes       hide_long_grass
+
+type             onager
+category         siege
+class            missile
+formation        6, 6, 12, 12, 2, square
+stat_pri         3, 1, no, 0, 0, melee, simple, piercing, knife, 25 ,1
+stat_pri_attr    no
+stat_sec         65, 3, onager, 300, 25, siege_missile, simple, blunt, none, 25 ,1
+stat_sec_attr    ap, area
+stat_pri_armour  1, 2, 0, flesh
+stat_mental      3, normal, untrained
+attributes       frighten_foot
+
+type             equites
+category         cavalry
+class            light
+formation        2.4, 4.8, 4.8, 9.6, 2, square, wedge
+stat_pri         6, 4, no, 0, 0, melee, simple, piercing, spear, 25 ,1
+stat_pri_attr    no
+stat_sec         0, 0, no, 0, 0, no, melee_simple, blunt, none, 25 ,1
+stat_sec_attr    no
+stat_pri_armour  4, 3, 3, metal
+stat_mental      7, normal, trained
+attributes       command, general_unit

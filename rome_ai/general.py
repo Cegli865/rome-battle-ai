@@ -15,169 +15,41 @@ import asyncio
 import json
 import logging
 import os
+import re
+import tempfile
 from typing import Protocol
 
 from .describe import describe
 from .geometry import alive, centroid, dist, nearest
-from .plan import GroupOrder, Lookahead, Plan
+from .plan import ROME_API_PLAN, ROME_ONLY_FIELDS, GroupOrder, Lookahead, Plan, plan_schema
 
-# the rule-based general does not look ahead: the required look-ahead entries say so
+# the rule-based general does not look ahead: its look-ahead entries say so
 NO_LOOKAHEAD = [Lookahead(in_s=t, expect="(rule-based general: no look-ahead)") for t in (2, 5, 10)]
 from .protocol import BattleStart, State
 
 log = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = """\
-You are the commanding general of an army in a real-time ancient battle \
-(Rome: Total War). You receive a snapshot of the battlefield every few seconds \
-and answer with a battle plan for your units.
-
-How your plan is executed: a subordinate turns each group's task into game orders several times per \
-second until your next plan. It computes positions from the parameters you give, walks units through \
-your waypoints, and runs only the reflexes you switch on per group (below) - they react within a second, \
-while your next plan is 10-30 s away. Units you leave out of the plan stand still. Every decision - who \
-goes where, in which shape, by which way, when to wait and when to strike, and which reflexes a group \
-has - is yours, so give every unit a task.
-
-Tasks (one per group):
-- move: go to target_point [x, y] and stand there. shape "line" = units side by side across the facing \
-  direction (unit_ids in map order: west to east when the front faces north/south, north to south when it \
-  faces east/west), "column" = one behind the other back along the way in (unit_ids \
-  front to back), "none" = each unit goes to target_point itself. spacing_m = in a line the GAP between \
-  the edges of neighbouring units' fronts, NOT centre to centre (2-5 m = a closed line; each unit's front width \
-  is on its line as "front Nm"), in a column the distance between unit centres. facing_deg = where the front faces on arrival (0 = north, \
-  90 = east). ranks = depth of each unit's formation (frontage = men / ranks; fewer ranks = wider). \
-  waypoints = points to pass in order on the way (e.g. a detour around a flank); in a town give path = \
-  node ids of the TOWN GRAPH instead (target_point may then be left out: the last node). Units still on the \
-  way show "going to (x,y), N m left": the shape is not formed until they arrive.
-  Free formation: instead of shape give positions = one [x, y, facing_deg] per unit in the order of \
-  unit_ids, and each unit goes to its own point and faces its own way - any shape you like: a square with \
-  fronts to all four sides when you may be surrounded, a second line or a reserve behind the centre, a wedge \
-  of units, refused or bent wings, skirmishers screening the infantry, a flank leaning on a wood. Work the \
-  points out from each unit's "front Nm": neighbours side by side stand front/2 + gap + front/2 apart \
-  centre to centre (gap 2-5 m), a second line about 30-50 m behind the first.
-- attack: every unit of the group attacks target_unit. A unit gets the charge bonus only when it runs into the \
-  enemy (run=true for the last stretch); changing the target of a unit that is already charging cancels the \
-  charge, so keep targets steady once units are on their way. Every attack says how (attack_type, required): \
-  shoot = shoot at the target from a distance (missile units), melee = charge it and fight hand to hand (any \
-  unit: infantry and cavalry, but also archers, horse archers hitting a unit already fighting in its flank or \
-  rear, and elephants with archers on board). fire_at_will is separate: with it on, the missile men of a unit \
-  also shoot by themselves at enemies in range, e.g. the archers of an elephant charging with attack_type=melee.
-- attack_building: every unit attacks target_building = a town graph node (gate G.., tower T..w, wall section W..; \
-  artillery bombards it, a unit carrying a RAM batters a gate, LADDERS / a SIEGE TOWER go onto a wall section).
-- halt: stop where they are.
-- withdraw: the units leave the battlefield by the game's own withdraw order (they walk off the map by \
-  themselves and are saved). Use it instead of marching to a map edge.
-Reflexes (per group, react between your plans):
-- attack_from (attack): "front" (default), or "left" / "right" / "rear" of the target as it faces - the \
-  units go round to that side first, then charge. Use it to hit flanks and rear, e.g. cavalry vs a phalanx.
-- on_target_lost (attack): "nearest" (default) = when the target dies or routs, each unit attacks the \
-  nearest fighting enemy; "halt" = it stops and waits for you.
-- engage_within_m (move, halt): a unit attacks any enemy that comes this close to its place and returns \
-  to its place when none is that close (e.g. 60-100 for cavalry guarding a flank, 30-40 for a line that \
-  should meet a charge, omitted = never leaves its place on its own, even when enemies come near).
-- keep_range_m (any unit, any task): when an enemy comes closer than this the unit runs back to keep \
-  that distance (e.g. 60-80), then carries on. This is our own reflex, not the game's skirmish mode, so it \
-  works for every unit - missile units, and also the general: with keep_range_m he backs off from cavalry \
-  charging him (watch TARGETED BY on his line) without waiting for your next plan.
-Per group also: run (true only for charges and urgent moves; running tires units), formation (wedge, \
-shield_wall, square, horde - only for unit types that have it; phalanx and schiltrom are handled for you, see \
-the rules), charge_without_phalanx (attack: phalanx units charge at a run all the way and fight without \
-it), fire_at_will and \
-skirmish for missile units, use_ability (true: units use / switch on their special ability - warcry, druid chant, screeching women, \
-cantabrian circle, flaming ammunition - when it is ready, or only once an enemy is closer than \
-ability_enemy_within_m; false: switch a toggled one off; the unit list shows "ability ready" / "ABILITY ON", the UNIT TYPES list says \
-what each ability does), rally (general's unit: RALLY ability on / off - steadies the morale of nearby units), drop_equipment (units carrying a ram / ladders / a siege tower leave it, to move \
-and fight freely), last_resort to mark a group that breaks a GAME RULE because the battle is \
-otherwise lost.
-
-Note (required): end every plan with a short note to yourself - your next plans see your last notes, while \
-the earlier reports are not kept. Write what you would want to remember: the idea you are following, what the \
-enemy keeps doing, what worked or failed.
-Look-ahead (required in every group): three entries, for 2, 5 and 10 s from now - what you expect the group to \
-face or do by then, and the reflex that answers it (null when nothing needs answering). Extra reflexes not tied \
-to a moment go in the group's reflexes list.
-Conditional orders (the reflexes of a group's look-ahead, or its reflexes list) let you act BEFORE things \
-happen instead of waiting for your next plan: "when <event> happens between <ally_target> and <enemy_target>, the group switches to <order>". The \
-executor checks them twice a second; each fires once, and the group keeps the new order until your next plan. \
-Use the PREDICTED section to set them up: if an enemy is predicted to hit a flank in ~10 s, give the reserve a \
-reflex to charge it as soon as it engages.
-- ally_target / enemy_target: {"kind": "self"} (this group), "any", {"kind": "units", "units": [...]}, or \
-  {"kind": "groups", "groups": [...]} - names from unit_groups (named sets of units of EITHER side that you \
-  define in the plan, a unit may be in several, e.g. "enemy cavalry", "right flank") or of this plan's groups.
-- event: near (within_m, at_least), engaged (an ally of ally_target fights an enemy of enemy_target), routed \
-  (side ally / enemy), in_zone (zone: "C1" a river crossing and its exit on your bank, "P" the town square, a \
-  town graph node, or "x,y,r"; at_least), morale_below (value 0..1), arrived (this group reached its place), \
-  after (seconds since this plan), out_of_ammo, predicted_contact (an enemy of enemy_target is predicted to \
-  reach an ally of ally_target within seconds).
-- order: attack (the enemy that set the event off; attack_type required, attack_from, run), move (target_point, facing_deg), \
-  fall_back (distance_m from that enemy), hold, withdraw, ability (on), rally (on), formation.
-Examples: spearmen at a bridge {"event": {"type": "in_zone", "zone": "C1", "at_least": 2}, "order": {"type": \
-"attack"}}; archers {"enemy_target": {"kind": "groups", "groups": ["enemy cavalry"]}, "event": {"type": \
-"near", "within_m": 80}, "order": {"type": "fall_back", "distance_m": 70}}; a cavalry reserve {"ally_target": \
-{"kind": "groups", "groups": ["centre"]}, "event": {"type": "engaged"}, "order": {"type": "attack", \
-"attack_from": "rear"}}. YOUR REFLEXES in each report shows which fired and which still wait.
-
-Coordination is yours too: to hit from several sides at once, first move the groups to their starting \
-points, and only when the unit list shows them there, order the attack in a later plan. To keep a group \
-together, give it one move with a shape; to flank, give waypoints around the enemy and then attack.
-
-Attack or defend: the unit list says which side you are. The ATTACKER must go and win: battles have a time \
-limit and running out of time counts as a defeat for the attacker. The DEFENDER wins on time, but only \
-while the army stands: holding a position is a choice to re-check every plan, not a default. Units standing \
-under missile fire lose men every second, and enemy cavalry going round a flank (watch the direction and speed of \
-enemy units, e.g. "moving S 4m/s") hits the side or rear.
-
-Terrain: when a TERRAIN MAP is included, use it. High ground is a big advantage (missiles reach further, \
-charges downhill hit harder, attackers arrive tired); avoid attacking uphill into a defended position.
-
-Towns: the TOWN GRAPH is the game's own street network: places (nodes) joined by streets (with length and \
-width) - units can only move along it. Plan routes as paths of node ids. Ways in depend on the walls: \
-none - anywhere; wooden - through a gate or a broken palisade section (W..); stone - a gate (ram), a \
-breached wall section (straight into the street) or ladders / a siege tower onto a wall section W.. (the \
-unit is then ON THE WALL: walk along the wall to a tower or gatehouse and down its STAIRS). Units carrying \
-a RAM / LADDERS / A SIEGE TOWER are commanded by the game's own AI, which uses the equipment by itself (marked \
-COMMANDED BY THE GAME'S AI, your orders to them are ignored); they become yours once the equipment is used, \
-dropped or destroyed - with ladders / a siege tower once the men are up on the wall. In siege battles the \
-game's AI also fires the artillery (onagers, catapults, ballistas) until its ammunition runs out. Only rams, artillery and sapping damage gates and walls: ordinary infantry or \
-cavalry given attack_building on a gate or wall section just stands there. The briefing has a DISTANCES table between key places; each plan shows \
-where every unit is - at a node, or on the street between two nodes with the metres to each of them (a \
-unit standing on a street blocks it: avoid both its nodes in route_requests to go round it), outside the town \
-how far from the nearest node - for your units the walking distance and \
-march time to the square, and which defences are damaged or open - use them to time groups that should \
-arrive together. Units that STAND STILL / STUCK did not get anywhere - send them another way. \
-ROUTES TO THE SQUARE give, for every gate and every open breach, the fastest route and an alternative one \
-entering the square by another street. If you need other routes (e.g. around a street an enemy phalanx \
-blocks), ask with route_requests (from a node, to a node or the square, avoiding nodes): they come as \
-REQUESTED ROUTES in the next message.
-
-Taking losses: units marked UNDER FIRE are being shot without fighting back.
-
-PREDICTED: what happens in the next seconds if every unit (yours and the enemy's) keeps its current order - \
-the enemy's current orders are read from the game; an enemy unit with no order left (standing, or arrived \
-where it was sent) is assumed to keep the course of its last 10 s, marked as a guess. Who reaches whom, when and into which side (front, flank, \
-rear), who comes into missile range, enemy units heading beside or behind your line, where the moving enemy \
-units will be in 2, 5 and 10 s, and who is losing men fast. Use it to act before things happen, not after. \
-Fights and morale are not predicted, and the enemy can change his orders at any time.\
-"""
-
 
 class General(Protocol):
-    rules: str  # game rules text, loaded from rules.md before each battle
-    strategy: str  # tactical advice, loaded from strategy.md before each battle
+    # loaded from data/prompts/ for the battle's game before each battle
+    system: str  # instructions: the plan format, tasks and reflexes
+    rules: str
+    strategy: str
 
-    async def plan(self, start: BattleStart, state: State, previous: Plan | None) -> Plan: ...
+    async def plan(self, start: BattleStart, state: State, previous: Plan | None, message: str) -> Plan:
+        """message: the report built from start, state and previous (see _user_message)."""
+        ...
 
 
 def rule_lines(text: str) -> str:
-    """Only the bullet points of rules.md / strategy.md go to the model; headings and notes are for humans."""
+    """Only the bullet points of the rules and strategy go to the model; headings and notes are for humans."""
     return "\n".join(line.strip() for line in text.splitlines() if line.strip().startswith(("- ", "* ")))
 
 
-def system_prompt(rules: str, briefing: str | None = None, strategy: str = "") -> str:
+def system_prompt(system: str, rules: str, briefing: str | None = None, strategy: str = "") -> str:
     """Everything that stays the same for a whole battle: instructions, game rules, strategy, maps.
     Kept byte-identical between plans so the CLI/API prompt cache can reuse it."""
-    out = SYSTEM_PROMPT
+    out = system
     rules, strategy = rule_lines(rules), rule_lines(strategy)
     if rules:
         out += (
@@ -204,24 +76,68 @@ def _near_segment(p, a, b, r: float) -> bool:
 
 
 def _ensure_briefing(start: BattleStart, state: State) -> None:
-    if start.briefing is None and (start.terrain is not None or start.masks is not None):
+    # Attila sends no terrain, but its briefing still carries the unit types and the armies
+    if start.briefing is None and (start.terrain is not None or start.masks is not None or start.game == "attila"):
         from .describe import describe_static
 
         start.briefing = describe_static(start, state)
 
 
+# The look-ahead and the conditions are left out: the conditions are listed, with their state, in YOUR CONDITIONS.
+HIDDEN_ORDER_FIELDS = {"name", "unit_ids", "task", "target_unit", "target_point", "lookahead", "reflexes", "conditions",
+                       *ROME_ONLY_FIELDS["GroupOrder"]}
+
+
+def _orders_in_force(plan: Plan) -> str:
+    """One line for each group, in place of the plan's JSON, which repeats every key and the look-ahead texts."""
+    lines = [f"  intent: {plan.intent}"]
+    for g in plan.groups:
+        head = g.task + (f" #{g.target_unit}" if g.target_unit is not None else "") + (
+            f" to {_short(g.target_point)}" if g.target_point else "")
+        rest = g.model_dump(exclude_defaults=True, exclude=HIDDEN_ORDER_FIELDS)
+        lines.append(f"  '{g.name}' {','.join(f'#{i}' for i in g.unit_ids)}: {head}"
+                     + "".join(f" {k}={_short(v)}" for k, v in rest.items()))
+    for s in plan.unit_groups or []:
+        lines.append(f"  unit set '{s.name}': {','.join(f'#{i}' for i in s.units)}")
+    return "\n".join(lines)
+
+
+def _short(v) -> str:
+    if isinstance(v, bool):
+        return json.dumps(v)
+    if isinstance(v, float):
+        return f"{v:.1f}".rstrip("0").rstrip(".")
+    if isinstance(v, list):
+        return "[" + ",".join(_short(n) for n in v) + "]"
+    if isinstance(v, dict):
+        return "{" + " ".join(f"{k}={_short(n)}" for k, n in v.items()) + "}"
+    return str(v)
+
+
 def _user_message(start: BattleStart, state: State, previous: Plan | None) -> str:
     _ensure_briefing(start, state)
     msg =describe(start, state, start.terrain, static=start.briefing is None)
-    if start.notes:
+    if start.notes and start.new_bridge:
+        t, n = start.notes[-1]
+        msg += f"\n\nYOUR LAST NOTE TO YOURSELF ({t:.0f}s): {n}"
+    elif start.notes:
         msg += "\n\nYOUR NOTES TO YOURSELF (from your last plans, oldest first):\n" + "\n".join(
             f"  {t:.0f}s: {n}" for t, n in start.notes[-NOTES_SHOWN:])
     if previous is not None:
         age = f" (in force for {state.t - state.plan_since:.0f} s" + (
             " - units may not have moved on it yet; that is not a sign it failed)" if state.t - state.plan_since < 6 else ")"
         ) if state.plan_since is not None and state.t >= state.plan_since else ""
-        msg += f"\n\nYOUR CURRENT PLAN{age}:\n" + previous.model_dump_json(indent=None, exclude_defaults=True,
-                                                                     exclude={"note"})
+        if start.new_bridge:
+            msg += f"\n\nYOUR ORDERS IN FORCE{age}:\n" + _orders_in_force(previous)
+        else:
+            msg += f"\n\nYOUR CURRENT PLAN{age}:\n" + previous.model_dump_json(indent=None, exclude_defaults=True,
+                                                                              exclude={"note"})
+        if start.new_bridge:
+            ordered = {i for g in previous.groups for i in g.unit_ids}
+            idle = [u.id for u in state.units if u.alliance == start.ai_alliance and u.id not in ordered
+                    and u.soldiers > 0 and u.action not in ("dead", "routing")]
+            if idle:
+                msg += "\nUNITS WITHOUT AN ORDER (they stand still): " + ", ".join(f"#{i}" for i in idle)
         if start.town_graph is not None and not start.player_is_attacker:
             from .town_graph import approach_summary
 
@@ -307,9 +223,12 @@ def _user_message(start: BattleStart, state: State, previous: Plan | None) -> st
         if rr:
             msg += "\n" + rr
     msg += _artillery_reminder(start, state, previous)
-    msg += ("\n\nGive the updated plan. Every group that will face a threat PREDICTED above must get at least "
-            "one reflex (the reflexes field of the group) to answer it the moment it happens."
-            if "NO REFLEX IS WAITING" in msg else "\n\nGive the updated plan.")
+    ask = ("Give the changes to your orders (only the groups that change)." if start.new_bridge and previous is not None
+           else "Give the updated plan.")
+    one, field = ("condition", "conditions") if start.new_bridge else ("reflex", "reflexes")
+    msg += (f"\n\n{ask} Every group that will face a threat PREDICTED above must get at least "
+            f"one {one} (the {field} field of the group) to answer it the moment it happens."
+            if "IS WAITING for the threats PREDICTED" in msg else f"\n\n{ask}")
     return msg
 
 
@@ -360,37 +279,54 @@ def _artillery_reminder(start: BattleStart, state: State, previous: Plan | None)
 
 
 class ClaudeGeneral:
+    system = ""
     rules = ""
     strategy = ""
     last_usage: dict | None = None
 
-    def __init__(self, model: str = "claude-opus-5-5", effort: str = "low") -> None:
+    def __init__(self, model: str = "claude-sonnet-5-5", effort: str = "low") -> None:
         import anthropic
 
-        self.client = anthropic.AsyncAnthropic()
+        # A stalled call must end, so that the fallback to the game's AI can start: the SDK would wait 10 minutes and
+        # try twice more. A plan older than a minute is out of date, and the plan loop asks again on its next cycle.
+        self.client = anthropic.AsyncAnthropic(timeout=60.0, max_retries=0)
         self.model = model
         # Battles run in real time: low effort keeps latency down. Raise it
         # (or pause the game while thinking) if the plans are too naive.
         self.effort = effort
 
-    async def plan(self, start: BattleStart, state: State, previous: Plan | None) -> Plan:
-        response = await self.client.beta.messages.parse(
+    async def plan(self, start: BattleStart, state: State, previous: Plan | None, message: str) -> Plan:
+        system = system_prompt(self.system, self.rules, start.briefing, self.strategy)
+        request = dict(
             model=self.model,
             max_tokens=16000,
-            system=system_prompt(self.rules, start.briefing, self.strategy),
-            messages=[{"role": "user", "content": _user_message(start, state, previous)}],
-            output_format=Plan,
-            output_config={"effort": self.effort},
+            messages=[{"role": "user", "content": message}],
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
+            # the same for the whole battle, and plans come less than the cache's 5 minutes apart
+            system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
         )
-        if response.stop_reason == "refusal" or response.parsed_output is None:
+        if start.new_bridge:  # the game's own schema: Plan would offer Rome's options
+            import anthropic
+
+            schema = anthropic.transform_schema(plan_schema(start.game))
+            response = await self.client.beta.messages.create(
+                **request, output_config={"effort": self.effort, "format": {"type": "json_schema", "schema": schema}})
+            text = next((b.text for b in response.content if b.type == "text"), None)
+            plan = (Plan.model_validate_json(text)
+                    if text is not None and response.stop_reason != "refusal" else None)
+        else:
+            response = await self.client.beta.messages.parse(**request, output_format=ROME_API_PLAN,
+                                                             output_config={"effort": self.effort})
+            parsed = response.parsed_output if response.stop_reason != "refusal" else None
+            plan = Plan.model_validate(parsed.model_dump()) if parsed is not None else None
+        if plan is None:
             raise RuntimeError(f"no plan (stop_reason={response.stop_reason})")
         u = response.usage
         self.last_usage = {"input": u.input_tokens, "cache_read": getattr(u, "cache_read_input_tokens", 0) or 0,
                            "cache_write": getattr(u, "cache_creation_input_tokens", 0) or 0,
                            "output": u.output_tokens}
-        return response.parsed_output
+        return plan
 
 
 def _find_claude_cli() -> str:
@@ -401,95 +337,120 @@ def _find_claude_cli() -> str:
     if found:
         return found
     # the copy bundled with the Claude desktop app (path changes with each update)
-    bundled = sorted(glob.glob(os.path.expanduser("~/.config/Claude/claude-code/*/*/claude")), key=os.path.getmtime)
+    bundled = sorted(glob.glob(os.path.expanduser("~/.config/Claude/claude-code/*/*/claude"))
+                     + glob.glob(os.path.expandvars("$LOCALAPPDATA/Claude-Data/claude_*/claude-code/*/*/claude.exe")),
+                     key=os.path.getmtime)
     if bundled:
         return bundled[-1]
     raise SystemExit("claude CLI not found; install Claude Code or pass --claude-bin")
 
 
-# Claude Code keeps one conversation per process: every plan re-reads all the earlier reports and plans. Each
-# report is self-contained (the whole battle state and the current plan), so after this many plans the
-# conversation starts afresh; the fixed system prompt is the same, so it still comes from the prompt cache.
-CONVERSATION_PLANS = 3  # each plan sees at most the 2 previous exchanges
+# Claude Code keeps one conversation per process, and writes every message of it to the 1-hour cache, at twice the
+# input price. Each report is self-contained (the whole battle state and the orders in force), so an earlier exchange
+# only adds cache writes: each plan starts afresh. The fixed system prompt still comes from the prompt cache, and the
+# next process is started in the background.
+CONVERSATION_PLANS = 1
 NOTES_SHOWN = 5  # the general's notes to himself kept in every report: memory beyond the short conversation
 
 
 class ClaudeCodeGeneral:
+    system = ""
     rules = ""
     strategy = ""
     """Uses `claude -p` (headless Claude Code) with structured output. No tools, no session state."""
 
-    def __init__(self, model: str = "claude-sonnet-5-5", effort: str = "low", binary: str | None = None,
-                 fresh_process: bool = False) -> None:
+    def __init__(self, model: str = "claude-sonnet-5-5", effort: str = "low", binary: str | None = None) -> None:
         self.bin = binary or _find_claude_cli()
         self.plans = 0
         self.tokens_in = self.tokens_out = 0
         self.cost_usd = 0.0  # what the same calls would cost on the API; on a subscription they count toward plan limits
         self.model = model
         self.effort = effort
-        self.schema = json.dumps(Plan.model_json_schema())
-        # one `claude` process per battle (stream-json in/out, the conversation goes on) unless fresh_process
-        self.fresh_process = fresh_process
         self.proc: asyncio.subprocess.Process | None = None
         self.proc_system: tuple | None = None  # (battle, system prompt) the running process was started for
         self.pending = 0  # messages sent to the process whose answer has not been read yet
         self.proc_plans = 0  # plans answered by the running process (its conversation length)
+        # the next conversation's process, started after a plan so that its start (~0.7 s) does not delay the next one
+        self.spare: tuple[tuple, asyncio.Task] | None = None  # (key of its system prompt, the task that starts it)
+        self.proc_cost = 0.0  # the CLI reports total_cost_usd as a running total of its process, not per answer
         self.last_usage: dict | None = None  # tokens of the last plan, for the battle log
+        self.last_stream: list[dict] | None = None  # messages of the last answer, kept when it took several turns
+        self.last_thinking = ""  # of the last answer: Claude Code gives the text of only some thinking blocks
         self.rate_limit: dict | None = None  # last rate_limit_event info: subscription 5-hour / 7-day usage
 
     def describe(self) -> dict:
-        return {"backend": "claude-code", "model": self.model, "effort": self.effort,
-                "process": "fresh per plan" if self.fresh_process else "one per battle"}
+        return {"backend": "claude-code", "model": self.model, "effort": self.effort}
 
-    def _args(self) -> tuple[list[str], dict | None]:
-        haiku = "haiku" in self.model
-        # Haiku has no effort levels, and with Claude Code's default thinking budget a plan took ~65 s;
+    def _args(self, game: str) -> tuple[list[str], dict | None]:
+        haiku_4 = "haiku-4" in self.model
+        # Haiku 4.5 has no effort levels, and with Claude Code's default thinking budget a plan took ~65 s;
         # MAX_THINKING_TOKENS=0 brings it to ~10 s.
-        env = dict(os.environ, MAX_THINKING_TOKENS="0") if haiku else None
-        effort = [] if haiku else ["--effort", self.effort]
-        args = ["--model", self.model, *effort, "--json-schema", self.schema, "--tools", "",
+        env = dict(os.environ, MAX_THINKING_TOKENS="0") if haiku_4 else None
+        effort = [] if haiku_4 else ["--effort", self.effort]
+        args = ["--model", self.model, *effort, "--json-schema", json.dumps(plan_schema(game)), "--tools", "",
                 "--no-session-persistence", "--strict-mcp-config", "--setting-sources", ""]
         return args, env
 
-    async def close(self) -> None:
-        """End the battle's claude process (a new battle starts a new one)."""
-        proc, self.proc, self.proc_system, self.pending, self.proc_plans = self.proc, None, None, 0, 0
-        if proc is not None and proc.returncode is None:
-            proc.kill()
-            try:
-                await asyncio.wait_for(proc.wait(), timeout=5)
-            except asyncio.TimeoutError:
-                pass
+    def _system_prompt_file(self, system: str) -> str:
+        """Windows limits a command line to 32767 characters, and the system prompt alone can pass that."""
+        path = os.path.join(tempfile.gettempdir(), f"rome_ai_system_{os.getpid()}.txt")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(system)
+        return path
 
-    async def plan(self, start: BattleStart, state: State, previous: Plan | None) -> Plan:
-        if self.fresh_process:
-            return await self._plan_fresh(start, state, previous)
+    async def close(self) -> None:
+        """End the battle's claude processes (a new battle starts a new one)."""
+        await self._end_conversation()
+        spare, self.spare = self.spare, None
+        if spare is not None:
+            await _end(await spare[1])
+
+    async def _end_conversation(self) -> None:
+        proc, self.proc, self.proc_system, self.pending, self.proc_plans = self.proc, None, None, 0, 0
+        self.proc_cost = 0.0
+        await _end(proc)
+
+    async def _spawn(self, game: str, system: str) -> asyncio.subprocess.Process:
+        args, env = self._args(game)
+        proc = await asyncio.create_subprocess_exec(
+            self.bin, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+            "--system-prompt-file", self._system_prompt_file(system), *args,
+            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+            cwd=os.path.expanduser("~"), env=env, limit=64 * 1024 * 1024,
+        )
+        log.info("claude process started (pid %d)", proc.pid)
+        return proc
+
+    async def _take_spare(self, key: tuple) -> asyncio.subprocess.Process | None:
+        spare, self.spare = self.spare, None
+        if spare is None:
+            return None
+        proc = await spare[1]
+        if spare[0] == key and proc.returncode is None:
+            return proc
+        await _end(proc)  # started for another battle or another briefing
+        return None
+
+    async def plan(self, start: BattleStart, state: State, previous: Plan | None, message: str) -> Plan:
+        self.last_stream = None
         _ensure_briefing(start, state)  # before the system prompt, which carries it
-        system = system_prompt(self.rules, start.briefing, self.strategy)
+        system = system_prompt(self.system, self.rules, start.briefing, self.strategy)
         key = (id(start), system)  # a new battle or a changed briefing (e.g. the town graph arrived)
         if self.proc is not None and self.proc_plans >= CONVERSATION_PLANS:
-            log.info("conversation reached %d plans - starting a fresh one", self.proc_plans)
-            await self.close()
+            log.debug("conversation reached %d plans - starting a fresh one", self.proc_plans)
+            await self._end_conversation()
         if self.proc is None or self.proc.returncode is not None or self.proc_system != key:
-            # a new battle, or the briefing changed (e.g. the town graph arrived): a new conversation
-            await self.close()
-            args, env = self._args()
-            self.proc = await asyncio.create_subprocess_exec(
-                self.bin, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-                "--system-prompt", system, *args,
-                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
-                cwd=os.path.expanduser("~"), env=env, limit=64 * 1024 * 1024,
-            )
+            await self._end_conversation()
+            self.proc = await self._take_spare(key) or await self._spawn(start.game, system)
             self.proc_system = key
-            log.info("claude process started for this battle (pid %d)", self.proc.pid)
-        msg = {"type": "user", "message": {"role": "user", "content": _user_message(start, state, previous)}}
+        msg = {"type": "user", "message": {"role": "user", "content": message}}
         self.proc.stdin.write((json.dumps(msg) + "\n").encode())
         await self.proc.stdin.drain()
         self.pending += 1
         try:
             # answers come in order; a plan cancelled on pause leaves its answer in the stream - skip those
             while True:
-                res = await asyncio.wait_for(self._read_result(), timeout=120)
+                res, messages = await asyncio.wait_for(self._read_result(), timeout=120)
                 self.pending -= 1
                 if self.pending <= 0:
                     self.pending = 0
@@ -499,9 +460,13 @@ class ClaudeCodeGeneral:
             await self.close()  # don't reuse a process in an unknown state
             raise
         self.proc_plans += 1
-        return self._finish(res)
+        if self.proc_plans >= CONVERSATION_PLANS and self.spare is None:
+            self.spare = (key, asyncio.create_task(self._spawn(start.game, system)))
+        return self._finish(res, messages)
 
-    async def _read_result(self) -> dict:
+    async def _read_result(self) -> tuple[dict, list[dict]]:
+        """The next result, and the assistant and user messages before it: a rejected answer and its error."""
+        messages: list[dict] = []
         while True:
             line = await self.proc.stdout.readline()
             if not line:
@@ -512,60 +477,82 @@ class ClaudeCodeGeneral:
                 continue
             if ev.get("type") == "rate_limit_event":
                 self.rate_limit = ev.get("rate_limit_info")
+            if ev.get("type") in ("assistant", "user"):
+                messages.append(ev)
             if ev.get("type") == "result":
-                return ev
+                return ev, messages
 
-    def _finish(self, res: dict) -> Plan:
+    def _finish(self, res: dict, messages: list[dict] | None = None) -> Plan:
+        total = res.get("total_cost_usd") or 0.0
+        cost, self.proc_cost = total - self.proc_cost, total
+        self.cost_usd += cost
+        # one answer can come as several events that share its message id
+        turns = None if messages is None else len({m["message"].get("id") for m in messages if m.get("type") == "assistant"})
+        if turns is not None and turns > 1:
+            self.last_stream = messages
+        self.last_thinking = "\n\n".join(b["thinking"] for m in messages or [] if m.get("type") == "assistant"
+                                         for b in m["message"].get("content", []) if b.get("type") == "thinking" and b.get("thinking"))
         if res.get("is_error"):
             raise RuntimeError(f"claude: {res.get('result')}")
         u = res.get("usage") or {}
         tin = u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0)
         self.last_usage = {"input": u.get("input_tokens", 0), "cache_read": u.get("cache_read_input_tokens", 0),
                            "cache_write": u.get("cache_creation_input_tokens", 0), "output": u.get("output_tokens", 0),
-                           "conversation_plans": self.proc_plans, "api_cost_usd": res.get("total_cost_usd")}
+                           "conversation_plans": self.proc_plans, "turns": turns, "cost_usd": round(cost, 6)}
         self.plans += 1
         self.tokens_in += tin
         self.tokens_out += u.get("output_tokens", 0)
-        self.cost_usd += res.get("total_cost_usd") or 0.0
         log.info(
             "usage: %.1fs, %d in / %d out tokens (~$%.3f API-equivalent) | since server start: %d plans, %d in / %d out, ~$%.2f",
-            (res.get("duration_ms") or 0) / 1000, tin, u.get("output_tokens", 0), res.get("total_cost_usd") or 0.0,
+            (res.get("duration_ms") or 0) / 1000, tin, u.get("output_tokens", 0), cost,
             self.plans, self.tokens_in, self.tokens_out, self.cost_usd,
         )
         data = res.get("structured_output")
-        if data is None:  # fall back to JSON in the text result
+        if data is None:
             text = res.get("result", "")
             data = json.loads(text[text.find("{") : text.rfind("}") + 1])
-        return Plan.model_validate(data)
+        return Plan.model_validate(_with_swallowed_fields(data))
 
-    async def _plan_fresh(self, start: BattleStart, state: State, previous: Plan | None) -> Plan:
-        """The old way: a new `claude -p` for every plan."""
-        args, env = self._args()
-        proc = await asyncio.create_subprocess_exec(
-            self.bin, "-p", _user_message(start, state, previous),
-            "--output-format", "json",
-            "--system-prompt", system_prompt(self.rules, start.briefing, self.strategy),
-            *args,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            cwd=os.path.expanduser("~"),
-            env=env,
-        )
+
+# The CLI reads the answer from the model's own tool-call markup. When the model closes a text field with the field's
+# name (</note>) instead of </parameter>, the CLI takes the rest of the call as that text, and the fields after it are
+# lost, such as the named unit sets.
+_SWALLOWED = re.compile(r'</\w+>\s*<parameter name="(\w+)">')
+
+
+def _with_swallowed_fields(data: dict) -> dict:
+    """data with the fields that a text field swallowed taken out of the text and given their own keys."""
+    for key, value in list(data.items()):
+        parts = _SWALLOWED.split(value) if isinstance(value, str) else [value]
+        if len(parts) == 1:
+            continue
+        data[key] = parts[0]
+        for name, raw in zip(parts[1::2], parts[2::2]):
+            try:
+                data[name] = json.loads(raw)
+            except json.JSONDecodeError:
+                data[name] = raw.strip()
+        log.warning("the answer's %s held the fields %s: taken out", key, parts[1::2])
+    return data
+
+
+async def _end(proc: asyncio.subprocess.Process | None) -> None:
+    if proc is not None and proc.returncode is None:
+        proc.kill()
         try:
-            out, err = await asyncio.wait_for(proc.communicate(), timeout=120)
+            await asyncio.wait_for(proc.wait(), timeout=5)
         except asyncio.TimeoutError:
-            proc.kill()
-            raise RuntimeError("claude -p timed out")
-        try:
-            res = json.loads(out)
-        except json.JSONDecodeError:
-            raise RuntimeError(f"claude -p: unexpected output {out[:300]!r} {err[:300]!r}")
-        return self._finish(res)
+            pass
+
+
+OPENAI_TIMEOUT_S = 60.0
 
 
 class OpenAIGeneral:
+    system = ""
     rules = ""
     strategy = ""
+    last_usage: dict | None = None
     """ChatGPT, DeepSeek, or a local model behind an OpenAI-compatible server (Ollama: --base-url http://localhost:11434/v1).
 
     json_schema=False is for servers that only have JSON mode (response_format json_object), e.g. DeepSeek:
@@ -577,33 +564,41 @@ class OpenAIGeneral:
 
         if api_key is None and base_url is not None:
             api_key = os.environ.get("OPENAI_API_KEY", "local")  # local servers accept anything
-        self.client = openai.AsyncOpenAI(base_url=base_url, api_key=api_key)
+        self.client = openai.AsyncOpenAI(base_url=base_url, api_key=api_key, max_retries=0)
         self.model = model
         self.json_schema = json_schema
 
-    async def plan(self, start: BattleStart, state: State, previous: Plan | None) -> Plan:
+    async def plan(self, start: BattleStart, state: State, previous: Plan | None, message: str) -> Plan:
+        # A limit on the whole call: the client's timeout limits each read, and OpenRouter keeps the connection alive.
+        try:
+            return await asyncio.wait_for(self._plan(start, message), OPENAI_TIMEOUT_S)
+        except asyncio.TimeoutError:
+            raise RuntimeError(f"no answer in {OPENAI_TIMEOUT_S:.0f} s") from None
+
+    async def _plan(self, start: BattleStart, message: str) -> Plan:
         if not self.json_schema:
-            return await self._plan_json_mode(start, state, previous)
+            return await self._plan_json_mode(start, message)
         response = await self.client.chat.completions.parse(
             model=self.model,
             messages=[
-                {"role": "system", "content": system_prompt(self.rules, start.briefing, self.strategy)},
-                {"role": "user", "content": _user_message(start, state, previous)},
+                {"role": "system", "content": system_prompt(self.system, self.rules, start.briefing, self.strategy)},
+                {"role": "user", "content": message},
             ],
-            response_format=Plan,
+            response_format=Plan if start.new_bridge else ROME_API_PLAN,
         )
+        self._record_usage(response.usage)
         parsed = response.choices[0].message.parsed
         if parsed is None:
             raise RuntimeError("no plan from model")
-        return parsed
+        return Plan.model_validate(parsed.model_dump())
 
-    async def _plan_json_mode(self, start: BattleStart, state: State, previous: Plan | None) -> Plan:
+    async def _plan_json_mode(self, start: BattleStart, message: str) -> Plan:
         from pydantic import ValidationError
 
         system = (
-            system_prompt(self.rules, start.briefing, self.strategy)
+            system_prompt(self.system, self.rules, start.briefing, self.strategy)
             + "\n\nAnswer with a single json object that matches this JSON Schema (no other text):\n"
-            + json.dumps(Plan.model_json_schema(), separators=(",", ":"))
+            + json.dumps(plan_schema(start.game), separators=(",", ":"))
             + '\nExample: {"intent":"Hold the hill, cavalry on the left flank.","groups":[{"name":"line","unit_ids":[65537,65538],'
             '"task":"move","target_point":[120,-300],"shape":"line","spacing_m":4,"facing_deg":180},'
             '{"name":"horse","unit_ids":[65540],"task":"move","target_point":[60,-420],"waypoints":[[40,-350]],"run":true}]}'
@@ -614,30 +609,41 @@ class OpenAIGeneral:
                 model=self.model,
                 messages=[
                     {"role": "system", "content": system},
-                    {"role": "user", "content": _user_message(start, state, previous)},
+                    {"role": "user", "content": message},
                 ],
                 response_format={"type": "json_object"},
                 max_tokens=4000,
             )
             text = response.choices[0].message.content or ""
-            u = response.usage
-            if u is not None:
-                log.info("usage: %d in (%s cached) / %d out tokens", u.prompt_tokens,
-                         getattr(u, "prompt_cache_hit_tokens", "?"), u.completion_tokens)
+            self._record_usage(response.usage)
             try:
                 return Plan.model_validate_json(text)
             except ValidationError as e:
                 last_error = f"invalid plan JSON: {str(e)[:300]} | {text[:200]!r}"
         raise RuntimeError(last_error)
 
+    def _record_usage(self, u) -> None:
+        if u is None:  # some local servers send no usage
+            return
+        cached = getattr(u, "prompt_cache_hit_tokens", None)  # DeepSeek's name for the cached prompt tokens
+        if cached is None:
+            cached = getattr(u.prompt_tokens_details, "cached_tokens", None) or 0
+        cost = getattr(u, "cost", None)  # OpenRouter: the amount charged, in USD
+        self.last_usage = {"input": u.prompt_tokens - cached, "cache_read": cached, "output": u.completion_tokens}
+        if cost is not None:
+            self.last_usage["cost_usd"] = cost
+        log.info("usage: %d in (%d cached) / %d out tokens%s", u.prompt_tokens, cached, u.completion_tokens,
+                 "" if cost is None else f", ${cost:.4f} charged")
+
 
 class RuleGeneral:
+    system = ""
     rules = ""  # ignored
     strategy = ""
     """Heuristic general for offline tests: infantry and general attack the nearest main enemy, cavalry
     goes round a flank (waypoint) onto missile troops, missile units shoot from where they are."""
 
-    async def plan(self, start: BattleStart, state: State, previous: Plan | None) -> Plan:
+    async def plan(self, start: BattleStart, state: State, previous: Plan | None, message: str = "") -> Plan:
         ai = start.ai_alliance
         mine = alive(u for u in state.units if u.alliance == ai)
         foes = alive(u for u in state.units if u.alliance != ai)
@@ -675,12 +681,11 @@ def _proxy(xy: tuple[float, float], like):
     return like.model_copy(update={"x": xy[0], "y": xy[1]})
 
 
-def make_general(backend: str, model: str | None, base_url: str | None, effort: str, claude_bin: str | None = None,
-                 fresh_process: bool = False) -> General:
+def make_general(backend: str, model: str | None, base_url: str | None, effort: str, claude_bin: str | None = None) -> General:
     if backend == "claude":
-        return ClaudeGeneral(model or "claude-opus-5-5", effort)
+        return ClaudeGeneral(model or "claude-sonnet-5-5", effort)
     if backend == "claude-code":
-        return ClaudeCodeGeneral(model or "claude-sonnet-5-5", effort, claude_bin, fresh_process)
+        return ClaudeCodeGeneral(model or "claude-sonnet-5-5", effort, claude_bin)
     if backend == "openai":
         if not model:
             raise SystemExit("--model is required for the openai backend (e.g. gpt-5 or qwen3:14b)")

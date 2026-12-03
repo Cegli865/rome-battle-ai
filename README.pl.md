@@ -99,8 +99,8 @@ To **wersja w budowie**. Zmienia się z dnia na dzień i sporo rzeczy jest jeszc
   git clone https://github.com/Cegli865/rome-battle-ai.git ~/rome-battle-ai
   ```
 
-  W klonie nie ma zbudowanego hooka: pobierz `librome_ai.so` z **Releases** do `~/rome-battle-ai/hook/` albo
-  skompiluj go sam (potrzebne `gcc` i `make`): `make -C ~/rome-battle-ai/hook`.
+  W klonie nie ma zbudowanego hooka: pobierz `librome_ai.so` z **Releases** do `~/rome-battle-ai/hook/rome/linux/` albo
+  skompiluj go sam (potrzebne `gcc` i `make`): `make -C ~/rome-battle-ai/hook/rome/linux`.
 
 **Krok 2 - zainstaluj część w Pythonie** (jednorazowo). Otwórz terminal i wpisz:
 
@@ -125,7 +125,7 @@ normalnie. Żaden plik gry nie jest zmieniany.
 Windowsowa wersja hooka to plik `dinput8.dll`, który gra wczytuje ze swojego folderu.
 
 **Krok 1 - pobierz moda.** Pobierz albo sklonuj repozytorium jak wyżej (np. do `C:\rome-battle-ai`) i weź
-`dinput8.dll` z **Releases** albo zbuduj go sam na Linuksie z MinGW-w64: `make -C hook-windows`.
+`dinput8.dll` z **Releases** albo zbuduj go sam na Linuksie z MinGW-w64: `make -C hook/rome/windows`.
 
 **Krok 2 - zainstaluj część w Pythonie** (raz), w PowerShellu albo wierszu poleceń:
 
@@ -195,7 +195,7 @@ długo albo wcale nie wczytują bitew w miastach - dzieje się tak też bez moda
 
 3. Każda bitwa jest zapisywana w `logs/battle-*.jsonl`: co generał widział i co postanowił. Własny log moda
    (połączenie, przejęcie armii, wykonane rozkazy) to na Linuksie zwykle `~/.local/share/rome-ai/hook.log` - Steam
-   uruchamia grę w kontenerze, który nie może zapisywać do folderu moda (inaczej log jest w `hook/hook.log`) - a na
+   uruchamia grę w kontenerze, który nie może zapisywać do folderu moda (inaczej log jest w `hook/rome/linux/hook.log`) - a na
    Windowsie `rome_ai_hook.log` obok `dinput8.dll` (albo w `%LOCALAPPDATA%\rome-ai\`).
 
 4. Po grze zatrzymaj serwer klawiszami **Ctrl+C**. Gdy następnym razem uruchomisz grę bez serwera, działa ona
@@ -207,13 +207,14 @@ w systemie ani w grze nie było zmieniane.
 
 Możesz uczyć generała własnej taktyki bez ruszania kodu, zwykłym angielskim, jeden punkt w linijce:
 
-- [`strategy.md`](strategy.md) - rady taktyczne (gdzie trzymać generała, jak używać artylerii, co robić nad
+- [`rome_ai/data/prompts/shared/strategy.md`](rome_ai/data/prompts/shared/strategy.md) - rady taktyczne (gdzie trzymać generała, jak używać artylerii, co robić nad
   rzeką...). Generał bierze je pod uwagę i może od nich odstąpić, gdy sytuacja wymaga czegoś innego. To ten
   plik edytujesz, żeby nauczyć go własnej taktyki.
-- [`rules.md`](rules.md) - fakty o grze i twarde zasady (śmierć generała łamie morale armii, falanga nie może
+- [`rome_ai/data/prompts/shared/rules.md`](rome_ai/data/prompts/shared/rules.md) - fakty o grze i twarde zasady (śmierć generała łamie morale armii, falanga nie może
   biec, przez zamkniętą bramę nie da się przejść...). Generał zawsze planuje z ich uwzględnieniem.
 
-Oba pliki są wczytywane przed każdą bitwą.
+Oba pliki są wczytywane przed każdą bitwą. Rady i zasady tylko dla jednej gry są w folderze tej gry, np.
+[`rome_ai/data/prompts/rome/`](rome_ai/data/prompts/rome/).
 
 ---
 
@@ -224,11 +225,11 @@ Oba pliki są wczytywane przed każdą bitwą.
 Projekt to niewielki **harness agenta** wokół modelu językowego: budowanie obrazu bitwy, schemat planu, którym
 model odpowiada, pętla i wykonawca, który zamienia plany na rozkazy w grze.
 
-### Hook (C, `hook/` i `hook-windows/`)
+### Hook (C, `hook/rome/linux/` i `hook/rome/windows/`)
 
 - Linux: ładowany do procesu gry przez `LD_PRELOAD` w `launch.sh`. Windows: gra wczytuje go jako `dinput8.dll` ze
   swojego folderu - to pośrednik, który przekazuje DirectInput dalej do prawdziwej DLL-ki systemu. Żaden plik gry
-  na dysku nie jest zmieniany. Obie wersje mają tę samą logikę; w `hook-windows/` są windowsowe adresy i układy
+  na dysku nie jest zmieniany. Obie wersje mają tę samą logikę; w `hook/rome/windows/` są windowsowe adresy i układy
   struktur (windowsowa gra jest skompilowana innym kompilatorem, więc wiele z nich jest innych).
 - Podmienia w pamięci jeden wskaźnik: funkcję aktualizacji bitwy wywoływaną w każdym kroku gry. Od tej chwili
   gra w każdym kroku woła hook, w swoim głównym wątku, a hook najpierw wywołuje oryginalną funkcję.
@@ -249,8 +250,8 @@ Hook nie podejmuje decyzji taktycznych. Jest tylko mostem do gry.
   200 m), gdy coś się w bitwie zmieni, dostaje zwięzły raport (`describe.py`) i odpowiada **planem** w ustalonym
   formacie JSON (`plan.py`): grupy oddziałów, każda z zadaniem (ruch, atak, atak na budynek, stój, odwrót), trasą,
   formacją (linia, kolumna albo dowolny kształt, np. czworobok z frontem na wszystkie strony) i **ustawieniami
-  odruchów**. Instrukcja systemowa jest w `general.py`, zasady gry w [`rules.md`](rules.md), a rady taktyczne w
-  [`strategy.md`](strategy.md).
+  odruchów**. Instrukcja systemowa, zasady gry i rady taktyczne są w
+  [`rome_ai/data/prompts/`](rome_ai/data/prompts/): pliki wspólne i jeden folder na każdą grę.
 - **Wykonawca** (`executor.py`) działa co 0,5 s bez pytania modelu. Zamienia plan na rozkazy dla oddziałów
   (miejsca w szyku, punkty trasy, kierunek frontu) i uruchamia **odruchy**, które włączył dowódca:
   - `keep_range_m`: odskok od wroga, który podejdzie za blisko (strzelcy, generał);
@@ -340,7 +341,7 @@ Każdy może dołożyć swoją cegiełkę:
   Szczególnie przydadzą się testy na prawdziwym Windowsie.
 - **Pomysły i błędy:** załóż **issue**. Przy dziwnej decyzji w bitwie dołącz log bitwy z `logs/` (zapisuje,
   co generał widział i co postanowił) i, jeśli możesz, moment w bitwie.
-- **Lepsza taktyka:** poprawki [`strategy.md`](strategy.md) (i [`rules.md`](rules.md)) to też wkład w projekt.
+- **Lepsza taktyka:** poprawki [`rome_ai/data/prompts/shared/strategy.md`](rome_ai/data/prompts/shared/strategy.md) (i [`rome_ai/data/prompts/shared/rules.md`](rome_ai/data/prompts/shared/rules.md)) to też wkład w projekt.
 - **Nigdy nie wrzucaj plików samej gry.**
 
 ## Podobne projekty

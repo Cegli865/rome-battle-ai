@@ -4,14 +4,16 @@ __pycache__/
 *.pyc
 
 # hook build output and runtime files
-hook/*.so
-hook/*.so.tmp
-hook/hook.log
-hook/probe/
-hook/PROBE
-hook-windows/*.dll
-hook-windows/*.dll.tmp
-hook-windows/probe/
+hook/rome/linux/*.so
+hook/rome/linux/*.so.tmp
+hook/rome/linux/hook.log
+hook/rome/linux/probe/
+hook/rome/linux/PROBE
+hook/rome/windows/*.dll
+hook/rome/windows/*.dll.tmp
+hook/rome/windows/probe/
+hook/attila/windows/*.dll
+hook/attila/windows/*.dll.tmp
 
 # battle logs (local, can be attached to issues)
 logs/
@@ -20,3 +22,6 @@ logs/
 *.exe
 *.pack
 .idea/
+
+# settings and API keys of launcher.py
+rome_ai.ini

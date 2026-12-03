@@ -18,7 +18,7 @@ rectangle "Python server (rome_ai)" as server #EAF2FB {
   rectangle "Battle state\n+ observation builder\n(describe.py, town_graph.py)" as obs #FFFFFF
   rectangle "Commander\n(general.py)\nasks the LLM for a plan" as general #FFFFFF
   rectangle "Executor\n(executor.py)\nplan -> unit orders\n+ reflexes every 0.5 s" as executor #FFFFFF
-  file "rules.md + strategy.md\ngame rules, tactical advice" as rules #FFFFFF
+  file "data/prompts/: rules + strategy\ngame rules, tactical advice" as rules #FFFFFF
 }
 
 cloud "LLM\nClaude / OpenAI-compatible /\nDeepSeek / local (Ollama)" as llm #F3E8FB

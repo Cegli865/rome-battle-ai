@@ -1,0 +1,23 @@
+{
+  "form_shield_wall": {"name": "Shield Wall", "kind": "formation", "effect": "missile block +25, shield +15"},
+  "form_hoplite_phalanx": {"name": "Spear Wall", "kind": "formation", "effect": "bracing x3, +15 against cavalry"},
+  "form_pike_wall": {"name": "Pike Wall", "kind": "formation", "effect": "bracing x3, +15 against cavalry"},
+  "form_testudo": {"name": "Mobile Testudo", "kind": "formation", "effect": "missile block +55"},
+  "form_wedge": {"name": "Wedge", "kind": "formation", "effect": "speed x0.75, charge x1.15, melee attack +10"},
+  "form_flying_wedge": {"name": "Flying Wedge", "kind": "formation", "effect": "a wedge-shaped attack formation"},
+  "form_diamond": {"name": "Diamond", "kind": "formation", "effect": "speed x0.9, shield +15"},
+  "form_shield_screen": {"name": "Shield Screen", "kind": "stationary", "effect": "missile block +35, bracing x4, +15 against cavalry"},
+  "form_testudo_defensive": {"name": "Stationary Testudo", "kind": "stationary", "effect": "missile block +55"},
+  "form_pike_square": {"name": "Square", "kind": "stationary", "effect": "a close square, fronts to all sides"},
+  "rapid_advance": {"name": "Rapid Advance", "kind": "timed", "effect": "speed x1.5", "active_s": 30, "recharge_s": 210},
+  "steady_retreat": {"name": "Steady", "kind": "timed", "effect": "speed x0.75, morale +3, better defence", "active_s": 30, "recharge_s": 210},
+  "frenzy": {"name": "Frenzy", "kind": "timed", "effect": "melee attack +10", "active_s": 30, "recharge_s": 210},
+  "frenzied_charge": {"name": "Frenzied Charge", "kind": "timed", "effect": "stronger charge", "active_s": 30, "recharge_s": 210},
+  "frenzied_charge_inf": {"name": "Frenzied Charge", "kind": "timed", "effect": "stronger charge", "active_s": 30, "recharge_s": 210},
+  "killing_spree": {"name": "Killing Spree", "kind": "timed", "effect": "more weapon damage", "active_s": 60, "recharge_s": 150},
+  "cavalry_counter_tactics": {"name": "Cavalry Counter-Tactics", "kind": "timed", "effect": "more damage against cavalry", "active_s": 30, "recharge_s": 150},
+  "headhunt": {"name": "Unbreakable", "kind": "timed", "effect": "morale cannot break", "active_s": 30, "recharge_s": 210},
+  "use_the_whip": {"name": "Use the Whip", "kind": "timed", "effect": "better defence and fatigue resistance, then more fatigue", "active_s": 15, "recharge_s": 210},
+  "precision_shot": {"name": "Precision Shot", "kind": "timed", "effect": "missile damage x1.5", "active_s": 30, "recharge_s": 210},
+  "quick_reload": {"name": "Barrage", "kind": "timed", "effect": "shoots more often", "active_s": 30, "recharge_s": 210}
+}
