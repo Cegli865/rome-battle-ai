@@ -26,6 +26,9 @@ Towns: the TOWN GRAPH is the game's own street network: places (nodes) joined by
 ## withdraw_task
 - withdraw: the units leave the battlefield by the game's own withdraw order (they walk off the map by   themselves and are saved). Use it instead of marching to a map edge.
 
+## keep_range
+- keep_range_m (any unit, any task): when an enemy comes closer than this the unit runs back to keep   that distance (e.g. 60-80), then carries on. This is our own reflex, not the game's skirmish mode, so it   works for every unit - missile units, and also the general: with keep_range_m he backs off from cavalry   charging him (watch TARGETED BY on his line) without waiting for your next plan.
+
 ## note
 Note (required): end every plan with a short note to yourself - your next plans see your last notes, while the earlier reports are not kept. Write what you would want to remember: the idea you are following, what the enemy keeps doing, what worked or failed.
 

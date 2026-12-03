@@ -9,7 +9,8 @@ can re-plan:
   attack_from     go round to the target's left / right / rear, then charge
   on_target_lost  "nearest": a new target when the old one dies or routs
   engage_within_m attack enemies that come this close to the unit's place, then go back
-  keep_range_m    missile units back off from enemies closer than this
+  keep_range_m    back off from enemies closer than this; in Attila not out of a melee that no other unit of ours
+                  shares, nor from a much faster enemy
 and the plan's conditional orders (GroupOrder.reflexes, see reflexes.py): when an event happens, the group
 switches to another order until the next plan.
 """
@@ -31,7 +32,7 @@ ARRIVED_M = 12.0
 RESEND_AFTER = 8.0  # s; re-issue an unchanged order only to a unit that has stood idle this long without doing it
 # formations that are special-ability toggles in this game -> the unit's special ability type (hook "ability")
 TOGGLE_FORMATIONS = {"phalanx": 2, "testudo": 1}
-# Testudo is switched off for now (2026-11-05): the general put it on at the wrong moments (to march, or as a reflex
+# Testudo is switched off for now: the general put it on at the wrong moments (to march, or as a reflex
 # just before a melee) and units then stood idle in it. The general is not told about it, no order switches it on,
 # and a unit found with it on gets it switched off. Set True to bring it back (and undo the prompt changes).
 TESTUDO_ENABLED = False
@@ -49,6 +50,7 @@ FLANK_STANDOFF_M = 45.0  # attack_from: point this far from the target on the ch
 FLANK_REACHED_M = 20.0
 PLACE_FOLLOW_M = 20.0  # a group sent to a place that follows units is laid out again when the place moves this far
 FACE_ENEMIES = 3  # with no facing in the plan, an Attila group faces the centre of this many enemies nearest its place
+OUTRUN = 1.5  # Attila keep_range_m: an enemy this many times as fast catches a unit that backs off (cavalry against foot)
 
 
 def _order_key(g: GroupOrder) -> dict:
@@ -111,8 +113,6 @@ class Executor:
                 d.pop(i, None)
         self.final_sent -= ids
         self.flanked -= ids
-
-    # --- main ---------------------------------------------------------------
 
     def tick(self, state: State, plan: Plan | None) -> list[Order]:
         ai = self.start.ai_alliance
@@ -244,8 +244,6 @@ class Executor:
             self.resend_at[u.id] = now + 1.0  # once it is off, the same order again so the unit runs
         return o, [SpecialAbility(unit=u.id)]
 
-    # --- tasks ----------------------------------------------------------------
-
     def _withdraw(self, g: GroupOrder, units: list[Unit], by_id) -> dict[int, Order]:
         return {u.id: Withdraw(unit=u.id) for u in units}
 
@@ -330,8 +328,6 @@ class Executor:
                 return px, py
         return goal
 
-    # --- reflexes the plan switched on ---------------------------------------------
-
     def _reflexes(self, u: Unit, g: GroupOrder, o: Order | None) -> Order | None:
         # surrounded: no side to back away to - backing off from whichever enemy is nearest would only turn the
         # unit back and forth on the spot, so it carries on with its task
@@ -342,6 +338,10 @@ class Executor:
             e = min(self.foes, key=lambda f: dist(u, f))
             d = dist(u, e)
             if d < g.keep_range_m and e.category != "siege":
+                if self.start.new_bridge and u.action == "melee" and (foe := self._unheld_foe(u)) is not None:
+                    return Attack(unit=u.id, target=foe.id, run=True, melee=True)
+                if self.start.new_bridge and u.action != "melee" and u.run_speed and e.run_speed > OUTRUN * u.run_speed:
+                    return o
                 dx, dy = unit_vec(u.x - e.x, u.y - e.y)
                 back = g.keep_range_m - d + 20
                 return Move(unit=u.id, x=round(u.x + dx * back, 1), y=round(u.y + dy * back, 1), run=True)
@@ -353,6 +353,16 @@ class Executor:
             if g.task == "halt" and math.hypot(u.x - home[0], u.y - home[1]) > 15:
                 return Move(unit=u.id, x=home[0], y=home[1], run=False)  # back to its place after a fight
         return o
+
+    def _unheld_foe(self, u: Unit) -> Unit | None:
+        """An enemy fighting u that no other unit of ours fights: a unit that walks away from it is cut down from
+        behind."""
+        ai = self.start.ai_alliance
+        held = {m.target for m in self.by_id.values() if m.alliance == ai and m.id != u.id and m.action == "melee"}
+        held |= {f.id for f in self.foes if f.action == "melee" and f.target not in (None, u.id)}
+        fighting = sorted((f for f in self.foes if f.id == u.target or (f.action == "melee" and f.target == u.id)),
+                          key=lambda f: f.id != u.target)
+        return next((f for f in fighting if f.id not in held), None)
 
     def _graph_node(self, nid):
         g = self.start.town_graph
@@ -441,7 +451,7 @@ class Executor:
                 continue
             path = self.paths.get(u.id) or [self.slots[u.id]]
             while len(path) > 1 and math.hypot(u.x - path[0][0], u.y - path[0][1]) < WAYPOINT_REACHED_M:
-                path.pop(0)  # waypoint reached, on to the next one
+                path.pop(0)
             x, y = path[0]
             final = len(path) == 1
             # Never halt a unit near its slot: the game would freeze it mid-step, short of the slot and facing the
@@ -456,8 +466,6 @@ class Executor:
             orders[u.id] = Move(unit=u.id, x=x, y=y, run=g.run,
                                 facing=None if facing is None else round(facing % 360, 1), width=width)
         return orders
-
-    # --- geometry ---------------------------------------------------------------
 
     def _route_points(self, g: GroupOrder) -> list[tuple[float, float]]:
         """The group's waypoints in marching order (not including target_point)."""
@@ -562,8 +570,6 @@ class Executor:
                 pts.pop(0)
             self.paths[u.id] = pts
 
-    # --- unit modes from the plan -------------------------------------------------
-
     def _modes(self, u: Unit, g: GroupOrder, now: float = 0.0) -> list[Order]:
         out: list[Order] = []
         toggle = TOGGLE_FORMATIONS.get(g.formation or "")
@@ -596,8 +602,6 @@ class Executor:
                 self.modes[(u.id, mode)] = on
                 out.append(cls(unit=u.id, on=on))
         return out
-
-    # --- de-dup ---------------------------------------------------------------------
 
     def _changed(self, u: Unit, o: Order, now: float) -> bool:
         if isinstance(o, Move):

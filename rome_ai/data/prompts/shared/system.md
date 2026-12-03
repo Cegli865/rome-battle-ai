@@ -14,7 +14,7 @@ Reflexes (per group, react between your plans):
 - attack_from (attack): "front" (default), or "left" / "right" / "rear" of the target as it faces - the   units go round to that side first, then charge. Use it to hit flanks and rear, e.g. cavalry vs a phalanx.
 - on_target_lost (attack): "nearest" (default) = when the target dies or routs, each unit attacks the   nearest fighting enemy; "halt" = it stops and waits for you.
 - engage_within_m (move, halt): a unit attacks any enemy that comes this close to its place and returns   to its place when none is that close (e.g. 60-100 for cavalry guarding a flank, 30-40 for a line that   should meet a charge, omitted = never leaves its place on its own, even when enemies come near).
-- keep_range_m (any unit, any task): when an enemy comes closer than this the unit runs back to keep   that distance (e.g. 60-80), then carries on. This is our own reflex, not the game's skirmish mode, so it   works for every unit - missile units, and also the general: with keep_range_m he backs off from cavalry   charging him (watch TARGETED BY on his line) without waiting for your next plan.
+{{keep_range}}
 Per group also: {{run_option}}{{formation_options}}, fire_at_will{{skirmish_option}} for missile units{{ability_options}}, last_resort to mark a group that breaks a GAME RULE because the battle is otherwise lost.
 
 {{note}}

@@ -6,6 +6,9 @@ How your plan is executed: a subordinate turns each group's task into game order
 ## references
 - References instead of numbers, when the units you mean move: target_set (attack, instead of target_unit) = the name of a unit set or group of enemy units - each unit attacks the nearest of them, and the next nearest when that one is gone. place (move, instead of target_point) = a point the group keeps following as those units move: {"of": a group of yours or a unit set, "side": "behind" or "front" (from its centre, as its units face), "left" or "right" (beyond that end of it, as its units face), or "toward" (from its centre toward the centre of the set named in "toward"), "distance_m": how far}, e.g. a reserve {"of": "centre", "side": "behind", "distance_m": 80}, a screen {"of": "centre", "side": "toward", "toward": "enemy cavalry", "distance_m": 60}. facing_deg omitted = the group faces the enemy units nearest to its place.
 
+## keep_range
+- keep_range_m (any unit, any task): when an enemy comes closer than this the unit runs back to keep that distance (e.g. 60-80), then carries on. This is our own reflex, not the game's skirmish mode. A unit does not back off from an enemy that runs much faster (cavalry against units on foot): it would be caught and hit from behind. A unit in melee backs off only when each enemy it fights also fights another of your units; otherwise it fights on, because a unit that walks away from a melee is cut down from behind. So no unit on foot, a general on foot too, gets away from cavalry: to save it, send spear units against the cavalry and missile units to shoot it (TARGETED BY on a unit's line shows who comes at it).
+
 ## ability_options
 , use_ability with ability (true: units of the group switch on the ability with that key - from UNIT TYPES - when it is ready, or only once an enemy is closer than ability_enemy_within_m; false: switch a formation off; the unit list shows the ability that is ON)
 
