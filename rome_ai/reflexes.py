@@ -172,6 +172,9 @@ class ReflexEngine:
                         return True, f, f"#{a.id} fights enemy #{f.id}"
         elif e.type == "routed":
             pool = mine if (e.side or "ally") == "ally" else theirs
+            if self.start.new_bridge and pool is theirs:
+                # enemies holds fighting units only, so a routed enemy was never seen; Rome keeps that old check
+                pool = self._select(enemy, [u for u in state.units if u.alliance != self.start.ai_alliance], g)
             for u in pool:
                 if u.action in ("routing", "dead") or u.soldiers <= 0:
                     foe = min((f for f in theirs if _fighting(f)), key=lambda f: dist(f, u), default=None)

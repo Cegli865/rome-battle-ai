@@ -49,6 +49,13 @@ class Conditions(unittest.TestCase):
         other = Condition(event="near", within_m=120, watch=["enemy cavalry"], then=ConditionOrder(task="halt"))
         self.assertEqual(self.run_tick(plan([other])).task, "move")  # the enemy set watches no unit of ours
 
+    def test_an_enemy_rout_fires(self):
+        routed = Condition(event="routed", side="enemy", enemies=["enemy cavalry"], then=ConditionOrder(task="halt"))
+        self.engine.new_plan(p := plan([routed]))
+        self.assertEqual(self.engine.effective(State(t=10, units=[OURS, FOE]), p, {})[0][0].task, "move")
+        fled = FOE.model_copy(update={"action": "routing"})
+        self.assertEqual(self.engine.effective(State(t=11, units=[OURS, fled]), p, {})[0][0].task, "halt")
+
     def test_a_look_ahead_condition_fires_with_its_label(self):
         after = Condition(event="after", seconds=0, then=ConditionOrder(task="halt"))
         self.assertEqual(self.run_tick(plan(lookahead_condition=after)).task, "halt")
