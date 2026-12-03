@@ -39,6 +39,7 @@ MAX_LINE = 16 * 1024 * 1024  # terrain messages from the hook are ~0.5-1 MB on o
 PROMPTS = prompts.PROMPTS  # the folder of the system prompt, game rules and tactical advice
 OVERLAY: Overlay | None = None
 LOG_DIR = Path(__file__).resolve().parents[1] / "logs"
+ARMY = "ai"  # the army the general commands: the AI's, or (Attila only) the player's against the game's own AI
 LOSS_WINDOW = 15.0  # seconds of history for "recent losses"
 STUCK_AFTER = 12.0  # s with a move order and < STUCK_PROGRESS_M progress -> reported to the general as STUCK
 STUCK_PROGRESS_M = 8.0
@@ -578,6 +579,14 @@ def _full_dump(state: State) -> dict:
     return {**state.model_dump(mode="json", by_alias=True), **extra}
 
 
+def command_player_army(msg: BattleStart) -> int:
+    """Makes the player's alliance the general's. The protocol's "player" is then his opponent, the game's AI."""
+    msg.ai_alliance = 0
+    if "player_is_attacker" in msg.model_fields_set:
+        msg.player_is_attacker = not msg.player_is_attacker
+    return msg.ai_alliance
+
+
 def make_handler(general: General, plan_interval: float):
     async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         peer = writer.get_extra_info("peername")
@@ -601,10 +610,16 @@ def make_handler(general: General, plan_interval: float):
 
                         use_game_exe(msg.exe)
                 elif isinstance(msg, BattleStart):
+                    side = None
+                    if ARMY == "player":
+                        if session.game == "attila":
+                            side = command_player_army(msg)
+                        else:
+                            log.warning("--army player works in Attila only: the general commands the AI army")
                     session.on_battle_start(msg)
                     if session.game == "attila":
                         writer.write(dump(AbilityKeys(keys=list(units_attila.ABILITIES))))
-                    writer.write(dump(Control(take=True)))  # hand our alliance from the game AI to us
+                    writer.write(dump(Control(take=True, side=side)))  # hand our alliance from the game AI to us
                 elif isinstance(msg, State):
                     await session.on_state(msg)
                 elif isinstance(msg, RawState):
@@ -699,7 +714,7 @@ async def serve(host: str, port: int, general: General, plan_interval: float) ->
 
 
 def main() -> None:
-    global PROMPTS, OVERLAY
+    global PROMPTS, OVERLAY, ARMY
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--backend", choices=["claude", "claude-code", "openai", "deepseek", "rule"], default="rule")
     p.add_argument("--model")
@@ -711,6 +726,9 @@ def main() -> None:
     p.add_argument("--prompts", type=Path, help=f"folder of the prompt files, laid out as the default {PROMPTS}")
     p.add_argument("--attila-abilities", type=Path, help="JSON file of Attila abilities for a modded game, laid out "
                    f"as {units_attila.ABILITY_FILE}: its entries add to or replace the default ones")
+    p.add_argument("--army", choices=["ai", "player"], default="ai",
+                   help="the army the general commands: ai = the AI's army, against you; player = your army, against "
+                   "the game's own AI (Attila only)")
     p.add_argument("--plan-interval", type=float, default=8.0, help=f"seconds between plans (while any unit is within {CONTACT_M:.0f} m of the enemy: {CONTACT_INTERVAL:.0f} s)")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=7777)
@@ -723,6 +741,7 @@ def main() -> None:
         logging.getLogger(noisy).setLevel(logging.WARNING)
     if a.prompts:
         PROMPTS = a.prompts
+    ARMY = a.army
     if a.attila_abilities:
         units_attila.add_abilities(a.attila_abilities)
     if a.overlay:

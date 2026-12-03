@@ -67,3 +67,4 @@ class ServerMessages(unittest.TestCase):
 
     def test_control(self):
         self.assertEqual(json.loads(dump(Control(take=False))), {"type": "control", "take": False})
+        self.assertEqual(json.loads(dump(Control(take=True, side=0))), {"type": "control", "take": True, "side": 0})

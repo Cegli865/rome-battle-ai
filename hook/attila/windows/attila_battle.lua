@@ -538,6 +538,7 @@ end
 -- Keyed by engine address. A reinforcement is a new engine object when it arrives, and add_units accepts it then.
 local controllers = {} -- address -> unit controller
 local taken = {}       -- address -> true while we command the unit
+local commanded = 1    -- the side the server commands: the AI's army, or the player's (0) when its control message says so
 local units_by_id = {} -- protocol id -> { unit, army, addr, category, side }, refreshed every tick
 
 local function address(unit)
@@ -613,6 +614,11 @@ local function ai_alliance()
     return try(alliances, "item", player_alliance == 1 and 2 or 1)
 end
 
+local function commanded_alliance()
+    if commanded == 0 then return try(try(battle, "alliances"), "item", player_alliance) end
+    return ai_alliance()
+end
+
 local ORDERS = {}
 
 function ORDERS.move(uc, o, e)
@@ -631,7 +637,7 @@ end
 function ORDERS.attack(uc, o, e)
     local target = units_by_id[o.target]
     if not target then error("unknown target " .. tostring(o.target)) end
-    if target.unit:is_visible_to_alliance(ai_alliance()) then
+    if target.unit:is_visible_to_alliance(commanded_alliance()) then
         -- second argument: false makes a missile unit shoot; true is what Attila's own scripts pass
         uc:attack_unit(target.unit, o.melee == true, o.run ~= false)
     else
@@ -664,7 +670,7 @@ local function run_order(o)
         return
     end
     local e = units_by_id[o.unit]
-    if not e or e.side ~= 1 then return end
+    if not e or e.side ~= commanded then return end
     if not controller(e.army, e.unit, e.addr) or not take(e.addr) then return end
     local ok, err = pcall(fn, controllers[e.addr], o, e)
     if not ok then order_failed(o, err) end
@@ -673,15 +679,22 @@ end
 local function run_control(m)
     if m.unit then
         local e = units_by_id[m.unit]
-        if e and e.side == 1 then
+        if e and e.side == commanded then
             if m.take then take(e.addr) else release(e.addr) end
         end
     elseif m.take then
+        local side = m.side or 1
+        if side ~= commanded then
+            release_all("the server commands the other army")
+            commanded = side
+            -- the AI army is the game AI's again: a historical battle's script may command it once more
+            if side == 0 then takeover = false end
+        end
         local n = 0
         for _, e in pairs(units_by_id) do
-            if e.side == 1 and controller(e.army, e.unit, e.addr) and take(e.addr) then n = n + 1 end
+            if e.side == commanded and controller(e.army, e.unit, e.addr) and take(e.addr) then n = n + 1 end
         end
-        send_log("took " .. n .. " AI units")
+        send_log("took " .. n .. (commanded == 0 and " units of the player's army" or " AI units"))
     else
         release_all("the server handed the army back")
     end

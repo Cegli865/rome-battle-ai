@@ -423,6 +423,7 @@ class Control(BaseModel):
     type: Literal["control"] = "control"
     take: bool
     unit: int | None = None
+    side: int | None = None  # Attila, with take=True: the side to command from now on, 0 for the player's army
 
 
 def dump(msg: BaseModel) -> bytes:
