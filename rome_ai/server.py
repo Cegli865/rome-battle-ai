@@ -720,8 +720,6 @@ def main() -> None:
     p.add_argument("--base-url", help="OpenAI-compatible endpoint, e.g. Ollama")
     p.add_argument("--effort", default="low", help="Claude effort: low|medium|high|xhigh|max")
     p.add_argument("--claude-bin", help="path to the claude CLI (claude-code backend)")
-    p.add_argument("--fresh-process", action="store_true",
-                   help="claude-code: start a new claude process for every plan instead of one per battle")
     p.add_argument("--attila-abilities", type=Path, help="JSON file of Attila abilities for a modded game, laid out "
                    f"as {units_attila.ABILITY_FILE}: its entries add to or replace the default ones")
     p.add_argument("--army", choices=["ai", "player"], default="ai",
@@ -742,7 +740,7 @@ def main() -> None:
         units_attila.add_abilities(a.attila_abilities)
     if a.overlay:
         OVERLAY = Overlay()
-    general = make_general(a.backend, a.model, a.base_url, a.effort, a.claude_bin, a.fresh_process)
+    general = make_general(a.backend, a.model, a.base_url, a.effort, a.claude_bin)
     try:
         asyncio.run(serve(a.host, a.port, general, a.plan_interval))
     except KeyboardInterrupt:  # Ctrl+C is the normal way to stop the server

@@ -33,8 +33,8 @@ log = logging.getLogger(__name__)
 class General(Protocol):
     # loaded from data/prompts/ for the battle's game before each battle
     system: str  # instructions: the plan format, tasks and reflexes
-    rules: str  # game rules
-    strategy: str  # tactical advice
+    rules: str
+    strategy: str
 
     async def plan(self, start: BattleStart, state: State, previous: Plan | None, message: str) -> Plan:
         """message: the report built from start, state and previous (see _user_message)."""
@@ -357,16 +357,13 @@ class ClaudeCodeGeneral:
     strategy = ""
     """Uses `claude -p` (headless Claude Code) with structured output. No tools, no session state."""
 
-    def __init__(self, model: str = "claude-sonnet-5-5", effort: str = "low", binary: str | None = None,
-                 fresh_process: bool = False) -> None:
+    def __init__(self, model: str = "claude-sonnet-5-5", effort: str = "low", binary: str | None = None) -> None:
         self.bin = binary or _find_claude_cli()
         self.plans = 0
         self.tokens_in = self.tokens_out = 0
         self.cost_usd = 0.0  # what the same calls would cost on the API; on a subscription they count toward plan limits
         self.model = model
         self.effort = effort
-        # one `claude` process per conversation of CONVERSATION_PLANS plans (stream-json in/out), unless fresh_process
-        self.fresh_process = fresh_process
         self.proc: asyncio.subprocess.Process | None = None
         self.proc_system: tuple | None = None  # (battle, system prompt) the running process was started for
         self.pending = 0  # messages sent to the process whose answer has not been read yet
@@ -380,8 +377,7 @@ class ClaudeCodeGeneral:
         self.rate_limit: dict | None = None  # last rate_limit_event info: subscription 5-hour / 7-day usage
 
     def describe(self) -> dict:
-        return {"backend": "claude-code", "model": self.model, "effort": self.effort,
-                "process": "fresh per plan" if self.fresh_process else "one per battle"}
+        return {"backend": "claude-code", "model": self.model, "effort": self.effort}
 
     def _args(self, game: str) -> tuple[list[str], dict | None]:
         haiku_4 = "haiku-4" in self.model
@@ -435,8 +431,6 @@ class ClaudeCodeGeneral:
 
     async def plan(self, start: BattleStart, state: State, previous: Plan | None, message: str) -> Plan:
         self.last_stream = None
-        if self.fresh_process:
-            return await self._plan_fresh(start, message)
         _ensure_briefing(start, state)  # before the system prompt, which carries it
         system = system_prompt(self.system, self.rules, start.briefing, self.strategy)
         key = (id(start), system)  # a new battle or a changed briefing (e.g. the town graph arrived)
@@ -517,32 +511,6 @@ class ClaudeCodeGeneral:
             text = res.get("result", "")
             data = json.loads(text[text.find("{") : text.rfind("}") + 1])
         return Plan.model_validate(_with_swallowed_fields(data))
-
-    async def _plan_fresh(self, start: BattleStart, message: str) -> Plan:
-        """The old way: a new `claude -p` for every plan."""
-        args, env = self._args(start.game)
-        proc = await asyncio.create_subprocess_exec(
-            self.bin, "-p",
-            "--output-format", "json",
-            "--system-prompt-file", self._system_prompt_file(system_prompt(self.system, self.rules, start.briefing, self.strategy)),
-            *args,
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            cwd=os.path.expanduser("~"),
-            env=env,
-        )
-        try:
-            out, err = await asyncio.wait_for(proc.communicate(message.encode()), timeout=120)
-        except asyncio.TimeoutError:
-            proc.kill()
-            raise RuntimeError("claude -p timed out")
-        try:
-            res = json.loads(out)
-        except json.JSONDecodeError:
-            raise RuntimeError(f"claude -p: unexpected output {out[:300]!r} {err[:300]!r}")
-        self.proc_cost = 0.0
-        return self._finish(res)
 
 
 # The CLI reads the answer from the model's own tool-call markup. When the model closes a text field with the field's
@@ -690,12 +658,11 @@ def _proxy(xy: tuple[float, float], like):
     return like.model_copy(update={"x": xy[0], "y": xy[1]})
 
 
-def make_general(backend: str, model: str | None, base_url: str | None, effort: str, claude_bin: str | None = None,
-                 fresh_process: bool = False) -> General:
+def make_general(backend: str, model: str | None, base_url: str | None, effort: str, claude_bin: str | None = None) -> General:
     if backend == "claude":
         return ClaudeGeneral(model or "claude-sonnet-5-5", effort)
     if backend == "claude-code":
-        return ClaudeCodeGeneral(model or "claude-sonnet-5-5", effort, claude_bin, fresh_process)
+        return ClaudeCodeGeneral(model or "claude-sonnet-5-5", effort, claude_bin)
     if backend == "openai":
         if not model:
             raise SystemExit("--model is required for the openai backend (e.g. gpt-5 or qwen3:14b)")

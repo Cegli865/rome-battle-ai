@@ -90,10 +90,6 @@ SERVER = (
             "http://localhost:11434/v1. Empty: OpenAI itself."),
     Setting("claude_bin", "--claude-bin", "claude-code only: the claude program",
             "The path of the claude program for the claude-code backend, when it is not on PATH."),
-    Setting("fresh_process", "--fresh-process", "claude-code only: a new process each plan",
-            "For the claude-code backend. no: one claude process answers a few plans in a row and sees the "
-            "previous ones. yes: a new claude process for every plan, which is slower to start.",
-            YES_NO),
     Setting("attila_abilities", "--attila-abilities", "abilities of a modded Attila",
             "A JSON file of unit abilities for a modded Attila, laid out as rome_ai/data/attila_abilities.json. "
             "Its entries add to or replace the built-in ones."),
@@ -108,7 +104,7 @@ SERVER = (
             "Also write the server's messages to this file. Empty: only on the screen. Every battle is also "
             "written to logs/battle-*.jsonl."),
 )
-DEFAULTS = {"backend": "rule", "effort": "low", "army": "ai", "plan_interval": "8", "fresh_process": "no",
+DEFAULTS = {"backend": "rule", "effort": "low", "army": "ai", "plan_interval": "8",
             "overlay": "no", "verbose": "no"}
 KEYS = (  # (setting, environment variable, backend)
     ("anthropic_api_key", "ANTHROPIC_API_KEY", "claude"),
