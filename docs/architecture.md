@@ -180,7 +180,7 @@ With `--army player`, the general commands the player's army in Attila, and the 
 | `rule` (default) | A heuristic general that asks no model: for a check that the hook and the server work |
 | `claude-code` | The `claude` CLI in headless mode, on the user's Claude subscription. Each plan gets a new `claude` process, and the next process starts in the background, so its start does not delay a plan. |
 | `claude` | The Anthropic API with structured outputs (`ANTHROPIC_API_KEY`). The system prompt is marked for the prompt cache, and a call ends after 60 s so that a stalled call cannot keep the fallback to the game's AI from starting. |
-| `openai` | Any OpenAI-compatible API: OpenAI, OpenRouter, or a local model in Ollama or LM Studio (`--base-url`) |
+| `openai` | Any OpenAI-compatible API: OpenAI, OpenRouter, or a local model in Ollama or LM Studio (`--base-url`). As with `claude`, a call ends after 60 s with no retry. |
 | `deepseek` | DeepSeek, through the OpenAI-compatible client (`DEEPSEEK_API_KEY`) |
 
 `claude-code` and `claude` use Claude Sonnet 5.5 when `--model` is not given. `--effort` sets the effort of a Claude model.

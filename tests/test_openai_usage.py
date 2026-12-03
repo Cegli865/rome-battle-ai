@@ -1,5 +1,5 @@
 """The OpenAI-compatible backend's usage record: cached tokens under OpenAI's and DeepSeek's names, and the amount
-that OpenRouter charged."""
+that OpenRouter charged. Also its client's time limit."""
 
 from __future__ import annotations
 
@@ -29,3 +29,9 @@ class Usage(unittest.TestCase):
     def test_openrouter_cost(self):
         self.general._record_usage(usage(cost=0.0012))
         self.assertEqual(self.general.last_usage, {"input": 100, "cache_read": 0, "output": 20, "cost_usd": 0.0012})
+
+
+class Client(unittest.TestCase):
+    def test_stalled_call_ends(self):
+        client = OpenAIGeneral("model", api_key="key").client
+        self.assertEqual((client.timeout, client.max_retries), (60.0, 0))

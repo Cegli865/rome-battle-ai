@@ -560,7 +560,8 @@ class OpenAIGeneral:
 
         if api_key is None and base_url is not None:
             api_key = os.environ.get("OPENAI_API_KEY", "local")  # local servers accept anything
-        self.client = openai.AsyncOpenAI(base_url=base_url, api_key=api_key)
+        # A stalled call must end so that the fallback to the game's AI can start, as in ClaudeGeneral.
+        self.client = openai.AsyncOpenAI(base_url=base_url, api_key=api_key, timeout=60.0, max_retries=0)
         self.model = model
         self.json_schema = json_schema
 
