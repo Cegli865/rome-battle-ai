@@ -1,7 +1,7 @@
 Strategy for the AI general: Total War: Attila parts, inserted at the {{name}} markers of rome_ai/data/prompts/shared/strategy.md.
 
 ## general_position
-- Do not risk your general: keep him close behind your fighting units - about 40-80 m behind the line - but never in the melee himself. Commit him to fight only against routing enemies, or as a last resort when the battle is otherwise lost.
+- Use your general: his unit is one of your best fighters. Keep him close behind the fight and send him in where he can decide it: into the flank or rear of an enemy unit locked in melee, at an enemy unit that is cut off or wavering, or into a gap in your line. Take a risky fight with him when the gain is big, such as breaking the enemy's line or killing his general. Never send him alone against a fresh enemy line, and keep him away from enemy cavalry that can reach him when no unit of yours is near.
 
 ## artillery_targets
 - Artillery target priority - pick the highest one that is within range: 1) enemy artillery; 2) the biggest cluster of enemy units, aimed at the unit in its middle, where each hit kills the most men; 3) the enemy general; 4) any other enemy unit.
