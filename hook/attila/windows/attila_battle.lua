@@ -633,14 +633,15 @@ function ORDERS.move(uc, o, e)
 end
 
 -- attack_unit against a unit the AI cannot see does nothing: the unit just stands. Such targets get a move to
--- where the target is, and the server's next order attacks once it is seen.
+-- where the target is, and the server's next order attacks once it is seen. A unit that would shoot keeps its
+-- place instead: the move runs it into the enemy, not into range.
 function ORDERS.attack(uc, o, e)
     local target = units_by_id[o.target]
     if not target then error("unknown target " .. tostring(o.target)) end
     if target.unit:is_visible_to_alliance(commanded_alliance()) then
         -- second argument: false makes a missile unit shoot; true is what Attila's own scripts pass
         uc:attack_unit(target.unit, o.melee == true, o.run ~= false)
-    else
+    elseif o.melee == true or (try(e.unit, "ammo_left") or 0) <= 0 then
         local pos = target.unit:position()
         uc:goto_location(vector(pos:get_x(), pos:get_z()), o.run ~= false)
     end
