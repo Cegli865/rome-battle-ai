@@ -10,7 +10,7 @@
 --   rome_ai_defends(alliance)  whether the alliance defends in this battle, or nil
 --   rome_ai_general(army)  the engine address of the army's general's unit, or nil
 --   rome_ai_battle_type()  0 land, 6 siege, 9 minor settlement, 11 naval, or nil
---   rome_ai_melee(unit)   the engine addresses of the enemy units in melee contact with the unit, or nothing
+--   rome_ai_melee(unit)   the engine addresses of the units in melee contact with the unit, or nothing
 --   rome_ai_attack(unit)  the engine address of the unit its current order attacks, whether the attack is ranged
 --                         and whether it is at a run, or nil
 --   rome_ai_move(unit)    the x and z its current order moves it to and whether it is at a run, or nil
@@ -319,17 +319,20 @@ local function action(unit, foe)
     return "idle"
 end
 
-local seen_at = {} -- engine address -> { x, z } in the last state
+local seen_at = {} -- engine address -> { x, z, side } in the last state
 
--- Of the units in melee contact, the nearest: the engine lists them in no useful order, so the first can be a unit
--- 35 m away while the unit fights another at 5 m.
-local function nearest(x, z, ...)
+-- Of the enemy units in melee contact, the nearest: the engine lists them in no useful order, so the first can be a
+-- unit 35 m away while the unit fights another at 5 m. The list also holds the unit's own side's units pressed
+-- against it in a crowded fight; a unit not yet seen counts as an enemy.
+local function nearest(x, z, side, ...)
     local best, best_d
     for i = 1, select("#", ...) do
         local addr = select(i, ...)
         local p = seen_at[addr]
-        local d = p and (p[1] - x) ^ 2 + (p[2] - z) ^ 2 or 1e18 -- not math.huge: it is nil in the game's Lua
-        if not best or d < best_d then best, best_d = addr, d end
+        if not (p and p[3] == side) then
+            local d = p and (p[1] - x) ^ 2 + (p[2] - z) ^ 2 or 1e18 -- not math.huge: it is nil in the game's Lua
+            if not best or d < best_d then best, best_d = addr, d end
+        end
     end
     return best
 end
@@ -347,7 +350,7 @@ local function unit_json(side, army, index, unit, general_addr)
     end
     local pos = try(unit, "position")
     local x, z = try(pos, "get_x") or 0, try(pos, "get_z") or 0
-    if addr then seen_at[addr] = { x, z } end
+    if addr then seen_at[addr] = { x, z, side } end
     local range = try(unit, "missile_range")
     local fatigue, label = rome_ai_fatigue(unit)
     local ammo_start = try(unit, "starting_ammo")
@@ -355,7 +358,7 @@ local function unit_json(side, army, index, unit, general_addr)
     local keys = abilities(id, unit)
     local active, formation
     if keys then active, formation = rome_ai_ability(unit) end
-    local foe = nearest(x, z, rome_ai_melee(unit))
+    local foe = nearest(x, z, side, rome_ai_melee(unit))
     local act = action(unit, foe)
     local aim, ranged, attack_run, dest_x, dest_z, move_run
     -- a routing unit keeps its last order in the engine, but no longer follows it

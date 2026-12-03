@@ -77,9 +77,10 @@ static const uint32_t BATTLE_ENV_CTOR_SITES[] = {0x2d21adu, 0x30af0cu};
 #define OFF_UNIT_SPECIAL_FORMATION 0x2058u /* u32: the formation in use, 0 for none: diamond 2, hoplite phalanx 6,
                                             * shield screen 7, wedge 10 */
 
-/* The enemy units a unit is in melee contact with. Units that are only near the enemy, or hit by artillery, have none. */
+/* The units a unit is in melee contact with: its enemies, and in a crowded fight units of its own side pressed against
+ * it. Units that are only near the enemy, or hit by artillery, have none. */
 #define OFF_UNIT_MELEE_COUNT 0x1d70u   /* s32: number of entries, 0 when the unit is not in melee */
-#define OFF_UNIT_MELEE_ENTRIES 0x1d74u /* pointer to the entries, 16 bytes each: +0 the enemy engine unit, +4 a contact
+#define OFF_UNIT_MELEE_ENTRIES 0x1d74u /* pointer to the entries, 16 bytes each: +0 the engine unit, +4 a contact
                                         * timer that holds at 49 while the units touch and runs out about 5 s after */
 #define MELEE_ENTRY_SIZE 16u
 #define MELEE_MAX 64
@@ -324,7 +325,7 @@ static int __cdecl l_ability(void *L) {
     return 2;
 }
 
-/* rome_ai_melee(unit): the engine addresses of the enemy units in melee contact with the unit, as rome_ai_morale gives
+/* rome_ai_melee(unit): the engine addresses of the units in melee contact with the unit, as rome_ai_morale gives
  * them, or nothing when the unit is not in melee. The list is not ordered by distance. */
 static int __cdecl l_melee(void *L) {
     const uint8_t *unit = engine_object(L);
