@@ -284,7 +284,7 @@ class ClaudeGeneral:
     strategy = ""
     last_usage: dict | None = None
 
-    def __init__(self, model: str = "claude-opus-5-5", effort: str = "low") -> None:
+    def __init__(self, model: str = "claude-sonnet-5-5", effort: str = "low") -> None:
         import anthropic
 
         # A stalled call must end, so that the fallback to the game's AI can start: the SDK would wait 10 minutes and
@@ -693,7 +693,7 @@ def _proxy(xy: tuple[float, float], like):
 def make_general(backend: str, model: str | None, base_url: str | None, effort: str, claude_bin: str | None = None,
                  fresh_process: bool = False) -> General:
     if backend == "claude":
-        return ClaudeGeneral(model or "claude-opus-5-5", effort)
+        return ClaudeGeneral(model or "claude-sonnet-5-5", effort)
     if backend == "claude-code":
         return ClaudeCodeGeneral(model or "claude-sonnet-5-5", effort, claude_bin, fresh_process)
     if backend == "openai":

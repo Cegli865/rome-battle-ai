@@ -69,7 +69,7 @@ SERVER = (
              ("deepseek", "DeepSeek: needs DEEPSEEK_API_KEY"))),
     Setting("model", "--model", "the model the backend asks",
             "The name of the model, e.g. claude-opus-5-5 (stronger, slower) or gpt-5. Empty: the backend's "
-            "default, which is claude-sonnet-5-5 for claude-code, claude-opus-5-5 for claude and deepseek-flash for "
+            "default, which is claude-sonnet-5-5 for claude-code and claude, and deepseek-flash for "
             "deepseek. The openai backend has no default. The stand-in general uses no model."),
     Setting("effort", "--effort", "how long Claude thinks before a plan",
             "How long Claude thinks before it answers (claude and claude-code only). The battle goes on while the "
