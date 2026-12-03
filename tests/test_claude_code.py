@@ -107,3 +107,18 @@ class SwallowedFields(unittest.TestCase):
 
     def test_rome_keeps_the_answer_as_it_came(self):
         self.assertEqual(self.finish(False, NOTE).note, NOTE)
+
+
+class Effort(unittest.TestCase):
+    def args(self, model: str) -> tuple[list[str], dict | None]:
+        return ClaudeCodeGeneral(model=model, effort="high", binary="claude")._args("attila")
+
+    def test_haiku_5_5_thinks_at_the_effort_given(self):
+        args, env = self.args("claude-haiku-5-5")
+        self.assertEqual(args[args.index("--effort") + 1], "high")
+        self.assertIsNone(env)
+
+    def test_haiku_4_5_runs_without_effort_and_thinking(self):
+        args, env = self.args("claude-haiku-4-5")
+        self.assertFalse("--effort" in args)
+        self.assertEqual(env["MAX_THINKING_TOKENS"], "0")

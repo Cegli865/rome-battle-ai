@@ -386,11 +386,11 @@ class ClaudeCodeGeneral:
                 "process": "fresh per plan" if self.fresh_process else "one per battle"}
 
     def _args(self, game: str) -> tuple[list[str], dict | None]:
-        haiku = "haiku" in self.model
-        # Haiku has no effort levels, and with Claude Code's default thinking budget a plan took ~65 s;
+        haiku_4 = "haiku-4" in self.model
+        # Haiku 4.5 has no effort levels, and with Claude Code's default thinking budget a plan took ~65 s;
         # MAX_THINKING_TOKENS=0 brings it to ~10 s.
-        env = dict(os.environ, MAX_THINKING_TOKENS="0") if haiku else None
-        effort = [] if haiku else ["--effort", self.effort]
+        env = dict(os.environ, MAX_THINKING_TOKENS="0") if haiku_4 else None
+        effort = [] if haiku_4 else ["--effort", self.effort]
         args = ["--model", self.model, *effort, "--json-schema", json.dumps(plan_schema(game)), "--tools", "",
                 "--no-session-persistence", "--strict-mcp-config", "--setting-sources", ""]
         return args, env
