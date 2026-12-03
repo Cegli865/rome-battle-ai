@@ -1,5 +1,5 @@
-"""The claude-code backend: the conversation length per bridge, the next process started early, and the fields that
-the note swallowed."""
+"""The claude-code backend: one plan per conversation, the next process started early, and the fields that the note
+swallowed."""
 
 from __future__ import annotations
 
@@ -63,16 +63,10 @@ class Processes(unittest.TestCase):
         asyncio.run(battle())
         return started
 
-    def test_attila_starts_each_plan_in_a_process_started_after_the_last_plan(self):
-        started = self.run_plans("attila", 3)
-        self.assertEqual([p.answered for p in started], [1, 1, 1, 0])
-
-    def test_rome_keeps_a_conversation_of_three_plans(self):
-        started = self.run_plans("rome-remastered", 4)
-        self.assertEqual([p.answered for p in started], [3, 1])
-
-    def test_rome_starts_no_process_before_a_plan_needs_it(self):
-        self.assertEqual([p.answered for p in self.run_plans("rome-remastered", 3)], [3])
+    def test_each_plan_runs_in_a_process_started_after_the_last_plan(self):
+        for game in ("attila", "rome-remastered"):
+            started = self.run_plans(game, 3)
+            self.assertEqual([p.answered for p in started], [1, 1, 1, 0])
 
     def test_a_new_briefing_does_not_use_the_process_started_for_the_old_one(self):
         started = self.run_plans("attila", 2, change_briefing_after=1)
@@ -89,24 +83,21 @@ NOTE = 'Hold the block.</note>\n<parameter name="unit_groups">[{"name":"lead spe
 
 
 class SwallowedFields(unittest.TestCase):
-    def finish(self, new_bridge: bool, note: str) -> Plan:
+    def finish(self, note: str) -> Plan:
         res = {"type": "result", "structured_output": {"intent": "hold", "note": note, "groups": []}, "usage": {}}
-        return ClaudeCodeGeneral(binary="claude")._finish(res, new_bridge=new_bridge)
+        return ClaudeCodeGeneral(binary="claude")._finish(res)
 
-    def test_attila_takes_a_swallowed_field_out_of_the_note(self):
+    def test_a_swallowed_field_is_taken_out_of_the_note(self):
         with self.assertLogs("rome_ai", "WARNING"):
-            plan = self.finish(True, NOTE)
+            plan = self.finish(NOTE)
         self.assertEqual(plan.note, "Hold the block.")
         self.assertEqual((plan.unit_groups[0].name, plan.unit_groups[0].units), ("lead spear", [10105]))
 
     def test_every_swallowed_field_is_taken_out(self):
         with self.assertLogs("rome_ai", "WARNING"):
-            plan = self.finish(True, NOTE + '</parameter>\n<parameter name="remove_groups">["marksmen"]')
+            plan = self.finish(NOTE + '</parameter>\n<parameter name="remove_groups">["marksmen"]')
         self.assertEqual((plan.note, plan.unit_groups[0].name, plan.remove_groups),
                          ("Hold the block.", "lead spear", ["marksmen"]))
-
-    def test_rome_keeps_the_answer_as_it_came(self):
-        self.assertEqual(self.finish(False, NOTE).note, NOTE)
 
 
 class Effort(unittest.TestCase):

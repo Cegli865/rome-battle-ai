@@ -54,8 +54,6 @@ class ReflexEngine:
         self._sim_t: float | None = None
         self._sim = None
 
-    # --- selection -----------------------------------------------------------
-
     @staticmethod
     def all_reflexes(g: GroupOrder) -> list[tuple[str, Reflex | Condition]]:
         """The group's reflexes or conditions with a label: its look-ahead ones ('2s', '5s', '10s') and the extra
@@ -75,8 +73,6 @@ class ReflexEngine:
             ids = set().union(*(self.named.get(n, set()) for n in (t.groups or []))) if t.groups else set()
             return [u for u in side_units if u.id in ids]
         return list(side_units)
-
-    # --- zones ---------------------------------------------------------------
 
     def _in_zone(self, zone: str, u: Unit, state: State) -> bool:
         z = zone.strip()
@@ -105,8 +101,6 @@ class ReflexEngine:
             n = g.nodes[z]
             return math.dist((u.x, u.y), (n.x, n.y)) <= ZONE_NODE_M
         return False
-
-    # --- events --------------------------------------------------------------
 
     def _simulated(self, state: State):
         if self._sim_t != state.t:
@@ -172,8 +166,7 @@ class ReflexEngine:
                         return True, f, f"#{a.id} fights enemy #{f.id}"
         elif e.type == "routed":
             pool = mine if (e.side or "ally") == "ally" else theirs
-            if self.start.new_bridge and pool is theirs:
-                # enemies holds fighting units only, so a routed enemy was never seen; Rome keeps that old check
+            if pool is theirs:  # enemies holds fighting units only, so a routed enemy would never be seen
                 pool = self._select(enemy, [u for u in state.units if u.alliance != self.start.ai_alliance], g)
             for u in pool:
                 if u.action in ("routing", "dead") or u.soldiers <= 0:
@@ -213,8 +206,6 @@ class ReflexEngine:
     def _nearest(u: Unit, pool: list[Unit]) -> Unit | None:
         alive = [f for f in pool if _fighting(f)]
         return min(alive, key=lambda f: dist(f, u)) if alive else None
-
-    # --- orders --------------------------------------------------------------
 
     def _override(self, g: GroupOrder, r: Reflex | Condition, foe: Unit | None, allies: list[Unit]) -> GroupOrder:
         if isinstance(r, Condition):
@@ -267,8 +258,6 @@ class ReflexEngine:
                 upd["target_unit"] = foe.id
             upd["attack_type"] = upd["attack_type"] or "shoot"  # as GroupOrder does with a missing one
         return g.model_copy(update=upd)
-
-    # --- per tick ------------------------------------------------------------
 
     def effective(self, state: State, plan: Plan | None, slots: dict) -> tuple[list[GroupOrder], set[int]]:
         """The groups as they act now (reflex overrides applied), and the units whose order just changed."""

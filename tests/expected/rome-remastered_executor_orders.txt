@@ -52,7 +52,6 @@
 44.1 {"cmd": "move", "run": true, "unit": 20006, "x": 49.4, "y": -153.7}
 46.1 {"cmd": "move", "run": true, "unit": 20008, "x": 49.1, "y": -144.9}
 46.1 {"cmd": "move", "run": true, "unit": 20006, "x": 49.1, "y": -144.9}
-48.1 {"cmd": "move", "facing": 180.0, "run": false, "unit": 20002, "x": -12.5, "y": 250.0}
 48.6 {"cmd": "move", "run": true, "unit": 20008, "x": 48.6, "y": -133.8}
 48.6 {"cmd": "move", "run": true, "unit": 20006, "x": 48.6, "y": -133.8}
 50.6 {"cmd": "move", "run": true, "unit": 20008, "x": 48.2, "y": -124.9}
@@ -61,10 +60,6 @@
 53.1 {"cmd": "move", "run": true, "unit": 20006, "x": 47.8, "y": -113.7}
 55.1 {"cmd": "move", "run": true, "unit": 20008, "x": 47.4, "y": -104.7}
 55.1 {"cmd": "move", "run": true, "unit": 20006, "x": 47.4, "y": -104.7}
-56.1 {"cmd": "move", "facing": 180.0, "run": false, "unit": 20001, "x": -77.5, "y": 250.0}
-56.1 {"cmd": "move", "facing": 180.0, "run": false, "unit": 20002, "x": -12.5, "y": 250.0}
-56.1 {"cmd": "move", "facing": 180.0, "run": false, "unit": 20004, "x": 52.5, "y": 250.0}
-56.1 {"cmd": "move", "facing": 180.0, "run": false, "unit": 20005, "x": 91.5, "y": 250.0}
 57.6 {"cmd": "move", "run": true, "unit": 20008, "x": 46.9, "y": -93.5}
 57.6 {"cmd": "move", "run": true, "unit": 20006, "x": 108.8, "y": -135.8}
 58.1 {"cmd": "move", "run": true, "unit": 20006, "x": 108.7, "y": -133.6}
@@ -90,23 +85,15 @@
 72.1 {"cmd": "attack", "melee": true, "run": true, "target": 10007, "unit": 20004}
 72.1 {"cmd": "attack", "melee": true, "run": true, "target": 10007, "unit": 20005}
 72.1 {"cmd": "attack", "melee": true, "run": true, "target": 10005, "unit": 20008}
-72.1 {"cmd": "move", "run": true, "unit": 20006, "x": 108.4, "y": -70.2}
-73.1 {"cmd": "attack", "melee": true, "run": true, "target": 10005, "unit": 20006}
 77.1 {"cmd": "attack", "melee": true, "run": true, "target": 10008, "unit": 20001}
 77.1 {"cmd": "attack", "melee": true, "run": true, "target": 10008, "unit": 20002}
 77.1 {"cmd": "attack", "melee": true, "run": true, "target": 10008, "unit": 20004}
 77.1 {"cmd": "attack", "melee": true, "run": true, "target": 10008, "unit": 20005}
 77.1 {"cmd": "attack", "melee": false, "run": true, "target": 10006, "unit": 20003}
-80.1 {"cmd": "move", "run": true, "unit": 20008, "x": 102.5, "y": -34.7}
-80.1 {"cmd": "move", "run": true, "unit": 20006, "x": 102.5, "y": -34.7}
-80.6 {"cmd": "attack", "melee": true, "run": true, "target": 10005, "unit": 20008}
-81.1 {"cmd": "attack", "melee": true, "run": true, "target": 10005, "unit": 20006}
 82.6 {"cmd": "attack", "melee": false, "run": true, "target": 10008, "unit": 20000}
+87.6 {"cmd": "attack", "melee": true, "run": true, "target": 10004, "unit": 20008}
+87.6 {"cmd": "attack", "melee": true, "run": true, "target": 10004, "unit": 20006}
 88.1 {"cmd": "attack", "melee": true, "run": true, "target": 10006, "unit": 20001}
 88.1 {"cmd": "attack", "melee": true, "run": true, "target": 10006, "unit": 20002}
 88.1 {"cmd": "attack", "melee": true, "run": true, "target": 10006, "unit": 20004}
 88.1 {"cmd": "attack", "melee": true, "run": true, "target": 10006, "unit": 20005}
-88.1 {"cmd": "move", "run": true, "unit": 20008, "x": 96.6, "y": 1.1}
-88.1 {"cmd": "move", "run": true, "unit": 20006, "x": 96.6, "y": 1.1}
-89.1 {"cmd": "attack", "melee": true, "run": true, "target": 10005, "unit": 20008}
-89.1 {"cmd": "attack", "melee": true, "run": true, "target": 10005, "unit": 20006}

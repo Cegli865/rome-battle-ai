@@ -1,4 +1,5 @@
-"""keep_range_m in Attila: a unit does not walk out of a melee it alone holds, nor run from cavalry it cannot outrun."""
+"""keep_range_m: a unit does not walk out of a melee it alone holds; in Attila, nor does it run from cavalry it cannot
+outrun."""
 
 from __future__ import annotations
 
@@ -55,6 +56,11 @@ class RomeKeepRange(GameData):
     order = KeepRange.order
     assertBacksOff = KeepRange.assertBacksOff
 
-    def test_rome_backs_off_out_of_a_melee_and_from_cavalry(self):
-        self.assertBacksOff(self.order(unit(10101, 0, 0, "melee", 20101), unit(20101, 0, 3, "melee", 10101, HORSE)))
+    game = "rome-remastered"
+
+    def test_a_unit_in_melee_fights_on(self):
+        o = self.order(unit(10101, 0, 0, "melee", 20101), unit(20101, 0, 3, "melee", 10101, HORSE))
+        self.assertEqual((o.cmd, o.target), ("attack", 20101))
+
+    def test_rome_backs_off_from_cavalry(self):
         self.assertBacksOff(self.order(unit(10101, 0, 0), unit(20101, 0, 20, "running", 10101, HORSE)))

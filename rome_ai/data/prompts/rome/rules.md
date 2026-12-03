@@ -37,4 +37,4 @@ Game rules for the AI general: Rome: Total War Remastered parts, inserted at the
 - Give every unit a task in every plan. Units left out of the plan stand still and do nothing.
 
 ## lookahead
-- Hard rule for every plan: every group - also a group of a single unit - gets its look-ahead (lookahead) for 2, 5 and 10 seconds: for each, what you expect that group to face or do by then (from the PREDICTED section and your own reading of the battle), and the reflex that answers it the moment it happens, or null when nothing needs answering. Your next plan comes only every few seconds; the look-ahead is how your army reacts in between.
+- Hard rule for every plan: a group - also a group of a single unit - that will face something in the next 2, 5 or 10 seconds that needs answering (from the PREDICTED section and your own reading of the battle) gets a look-ahead entry (lookahead) for that moment: what you expect it to face then, and the reflex that answers it the moment it happens. Your next plan comes only every few seconds; the look-ahead is how your army reacts in between.

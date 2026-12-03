@@ -9,8 +9,8 @@ can re-plan:
   attack_from     go round to the target's left / right / rear, then charge
   on_target_lost  "nearest": a new target when the old one dies or routs
   engage_within_m attack enemies that come this close to the unit's place, then go back
-  keep_range_m    back off from enemies closer than this; in Attila not out of a melee that no other unit of ours
-                  shares, nor from a much faster enemy
+  keep_range_m    back off from enemies closer than this, but not out of a melee that no other unit of ours shares;
+                  in Attila not from a much faster enemy either
 and the plan's conditional orders (GroupOrder.reflexes, see reflexes.py): when an event happens, the group
 switches to another order until the next plan.
 """
@@ -96,15 +96,16 @@ class Executor:
             self.targets: dict[int, int] = {}  # unit -> enemy it attacks (may differ from the plan's after on_target_lost)
             self.flanked: set[int] = set()  # units that reached their attack_from side and now charge
             self.homes: dict[int, tuple[float, float]] = {}  # halt + engage_within_m: where the unit stood
-        self.reflexes.new_plan(plan, kept)
+        # Rome clears every reflex on every plan, as its prompt says
+        self.reflexes.new_plan(plan, kept if self.start.new_bridge else frozenset())
 
     def _unchanged_groups(self, plan: Plan) -> set[str]:
-        """Groups whose order is the same as in the last plan: they keep their state (flank progress, home, fired
-        reflexes), so a plan written before a reflex fired or a flank was reached does not undo it."""
-        if not self.start.new_bridge:
-            return set()
+        """Groups whose order is the same as in the last plan: they keep their state (flank progress, home and, in
+        Attila, fired reflexes), so a plan written before a reflex fired or a flank was reached does not undo it."""
         old = {g.name: _order_key(g) for g in self.reflexes.plan.groups}
-        return {g.name for g in plan.groups if old.get(g.name) == _order_key(g)}
+        same = {g.name for g in plan.groups if old.get(g.name) == _order_key(g)}
+        # in Rome, a group that a reflex switched to another order goes back to the plan's order, laid out afresh
+        return same if self.start.new_bridge else same - set(self.reflexes.overrides)
 
     def _forget(self, ids: set[int]) -> None:
         """Units whose group switched to a reflex order: lay them out and target afresh."""
@@ -338,7 +339,7 @@ class Executor:
             e = min(self.foes, key=lambda f: dist(u, f))
             d = dist(u, e)
             if d < g.keep_range_m and e.category != "siege":
-                if self.start.new_bridge and u.action == "melee" and (foe := self._unheld_foe(u)) is not None:
+                if u.action == "melee" and (foe := self._unheld_foe(u)) is not None:
                     return Attack(unit=u.id, target=foe.id, run=True, melee=True)
                 if self.start.new_bridge and u.action != "melee" and u.run_speed and e.run_speed > OUTRUN * u.run_speed:
                     return o

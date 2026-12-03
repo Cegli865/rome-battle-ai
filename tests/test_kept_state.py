@@ -1,7 +1,7 @@
 """A group whose order the next plan repeats keeps its executor state: flank progress, home, fired reflexes and the
 start of its `after` timer.
 
-Attila only: Rome resets every group on every plan, as before.
+Rome keeps the flank progress and the home too, but clears every reflex on every plan, as its prompt says.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ def repeated(p: Plan) -> Plan:
 
 class AttilaKeepsState(unittest.TestCase):
     game = "attila"
-    kept = True
+    kept_reflexes = True
 
     def setUp(self):
         self.executor = Executor(BattleStart(game=self.game))
@@ -49,7 +49,7 @@ class AttilaKeepsState(unittest.TestCase):
         self.start(p, ours(0, -45))  # on the stand-off point behind the foe, which faces north
         self.assertIn(20101, self.executor.flanked)
         self.executor.new_plan(repeated(p))
-        self.assertEqual(20101 in self.executor.flanked, self.kept)
+        self.assertIn(20101, self.executor.flanked)
 
     def test_home_of_a_halt_group(self):
         p = plan(task="halt", engage_within_m=40)
@@ -57,7 +57,7 @@ class AttilaKeepsState(unittest.TestCase):
         self.executor.tick(State(t=11, units=[ours(0, 30), FOE]), p)  # chased the foe
         self.executor.new_plan(repeated(p))
         self.executor.tick(State(t=12, units=[ours(0, 30), FOE]), repeated(p))
-        self.assertEqual(self.executor.homes[20101], (0, 100) if self.kept else (0, 30))
+        self.assertEqual(self.executor.homes[20101], (0, 100))
 
     def test_fired_reflex(self):
         hold = Reflex(event=Event(type="after", seconds=1), order=ReflexOrder(type="hold"))
@@ -66,8 +66,8 @@ class AttilaKeepsState(unittest.TestCase):
         self.executor.tick(State(t=11, units=[ours(0, 100), FOE]), p)
         self.assertIn("g", self.executor.reflexes.overrides)
         self.executor.new_plan(repeated(p))
-        self.assertEqual("g" in self.executor.reflexes.overrides, self.kept)
-        self.assertEqual(bool(self.executor.reflexes.fired), self.kept)
+        self.assertEqual("g" in self.executor.reflexes.overrides, self.kept_reflexes)
+        self.assertEqual(bool(self.executor.reflexes.fired), self.kept_reflexes)
 
     def test_after_counts_from_the_plan_that_set_it(self):
         hold = Reflex(event=Event(type="after", seconds=5), order=ReflexOrder(type="hold"))
@@ -76,7 +76,7 @@ class AttilaKeepsState(unittest.TestCase):
         self.executor.new_plan(repeated(p))
         self.executor.tick(State(t=13, units=[ours(0, 100), FOE]), repeated(p))
         self.executor.tick(State(t=15.5, units=[ours(0, 100), FOE]), repeated(p))
-        self.assertEqual(bool(self.executor.reflexes.fired), self.kept)
+        self.assertEqual(bool(self.executor.reflexes.fired), self.kept_reflexes)
 
     def test_changed_order_resets(self):
         p = plan(task="attack", target_unit=FOE.id, attack_from="rear", attack_type="melee")
@@ -85,6 +85,15 @@ class AttilaKeepsState(unittest.TestCase):
         self.assertNotIn(20101, self.executor.flanked)
 
 
-class RomeResets(AttilaKeepsState):
+class RomeKeepsState(AttilaKeepsState):
     game = "rome-remastered"
-    kept = False
+    kept_reflexes = False
+
+    def test_a_group_a_reflex_switched_goes_back_to_its_order(self):
+        aside = Reflex(event=Event(type="after", seconds=1), order=ReflexOrder(type="move", target_point=[100, 100]))
+        p = plan(task="move", target_point=[0, 300], reflexes=[aside])
+        self.start(p, ours(0, 100))
+        self.executor.tick(State(t=11, units=[ours(0, 100), FOE]), p)  # laid out at the reflex's point
+        self.executor.new_plan(repeated(p))
+        orders = self.executor.tick(State(t=12, units=[ours(0, 100), FOE]), repeated(p))
+        self.assertEqual([(o.cmd, o.x, o.y) for o in orders], [("move", 0, 300)])

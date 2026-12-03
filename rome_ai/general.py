@@ -21,9 +21,9 @@ from typing import Protocol
 
 from .describe import describe
 from .geometry import alive, centroid, dist, nearest
-from .plan import ATTILA, ROME_API_PLAN, ROME_ONLY_FIELDS, GroupOrder, Lookahead, Plan, plan_schema
+from .plan import ROME_API_PLAN, ROME_ONLY_FIELDS, GroupOrder, Lookahead, Plan, plan_schema
 
-# the rule-based general does not look ahead: the required look-ahead entries say so
+# the rule-based general does not look ahead: its look-ahead entries say so
 NO_LOOKAHEAD = [Lookahead(in_s=t, expect="(rule-based general: no look-ahead)") for t in (2, 5, 10)]
 from .protocol import BattleStart, State
 
@@ -287,10 +287,9 @@ class ClaudeGeneral:
     def __init__(self, model: str = "claude-opus-5-5", effort: str = "low") -> None:
         import anthropic
 
-        self.client = anthropic.AsyncAnthropic()
-        # Attila: a stalled call must end, so that the fallback to the game's AI can start: the SDK would wait 10 minutes
-        # and try twice more. A plan older than a minute is out of date, and the plan loop asks again on its next cycle.
-        self.new_bridge_client = self.client.with_options(timeout=60.0, max_retries=0)
+        # A stalled call must end, so that the fallback to the game's AI can start: the SDK would wait 10 minutes and
+        # try twice more. A plan older than a minute is out of date, and the plan loop asks again on its next cycle.
+        self.client = anthropic.AsyncAnthropic(timeout=60.0, max_retries=0)
         self.model = model
         # Battles run in real time: low effort keeps latency down. Raise it
         # (or pause the game while thinking) if the plans are too naive.
@@ -304,20 +303,20 @@ class ClaudeGeneral:
             messages=[{"role": "user", "content": message}],
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
+            # the same for the whole battle, and plans come less than the cache's 5 minutes apart
+            system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
         )
         if start.new_bridge:  # the game's own schema: Plan would offer Rome's options
             import anthropic
 
             schema = anthropic.transform_schema(plan_schema(start.game))
-            response = await self.new_bridge_client.beta.messages.create(
-                **request, output_config={"effort": self.effort, "format": {"type": "json_schema", "schema": schema}},
-                # the same for the whole battle, and plans come less than the cache's 5 minutes apart
-                system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}])
+            response = await self.client.beta.messages.create(
+                **request, output_config={"effort": self.effort, "format": {"type": "json_schema", "schema": schema}})
             text = next((b.text for b in response.content if b.type == "text"), None)
-            plan = (Plan.model_validate_json(text, context=ATTILA)
+            plan = (Plan.model_validate_json(text)
                     if text is not None and response.stop_reason != "refusal" else None)
         else:
-            response = await self.client.beta.messages.parse(**request, system=system, output_format=ROME_API_PLAN,
+            response = await self.client.beta.messages.parse(**request, output_format=ROME_API_PLAN,
                                                              output_config={"effort": self.effort})
             parsed = response.parsed_output if response.stop_reason != "refusal" else None
             plan = Plan.model_validate(parsed.model_dump()) if parsed is not None else None
@@ -344,13 +343,11 @@ def _find_claude_cli() -> str:
     raise SystemExit("claude CLI not found; install Claude Code or pass --claude-bin")
 
 
-# Claude Code keeps one conversation per process: every plan re-reads all the earlier reports and plans. Each
-# report is self-contained (the whole battle state and the current plan), so after this many plans the
-# conversation starts afresh; the fixed system prompt is the same, so it still comes from the prompt cache.
-CONVERSATION_PLANS = 3  # each plan sees at most the 2 previous exchanges
-# The new bridge's report carries the current orders, so an earlier exchange only adds cache writes: Claude Code writes
-# every message to the 1-hour cache, at twice the input price. The next process is started in the background.
-NEW_BRIDGE_CONVERSATION_PLANS = 1
+# Claude Code keeps one conversation per process, and writes every message of it to the 1-hour cache, at twice the
+# input price. Each report is self-contained (the whole battle state and the orders in force), so an earlier exchange
+# only adds cache writes: each plan starts afresh. The fixed system prompt still comes from the prompt cache, and the
+# next process is started in the background.
+CONVERSATION_PLANS = 1
 NOTES_SHOWN = 5  # the general's notes to himself kept in every report: memory beyond the short conversation
 
 
@@ -443,8 +440,7 @@ class ClaudeCodeGeneral:
         _ensure_briefing(start, state)  # before the system prompt, which carries it
         system = system_prompt(self.system, self.rules, start.briefing, self.strategy)
         key = (id(start), system)  # a new battle or a changed briefing (e.g. the town graph arrived)
-        limit = NEW_BRIDGE_CONVERSATION_PLANS if start.new_bridge else CONVERSATION_PLANS
-        if self.proc is not None and self.proc_plans >= limit:
+        if self.proc is not None and self.proc_plans >= CONVERSATION_PLANS:
             log.debug("conversation reached %d plans - starting a fresh one", self.proc_plans)
             await self._end_conversation()
         if self.proc is None or self.proc.returncode is not None or self.proc_system != key:
@@ -469,9 +465,9 @@ class ClaudeCodeGeneral:
             await self.close()  # don't reuse a process in an unknown state
             raise
         self.proc_plans += 1
-        if start.new_bridge and self.proc_plans >= limit and self.spare is None:
+        if self.proc_plans >= CONVERSATION_PLANS and self.spare is None:
             self.spare = (key, asyncio.create_task(self._spawn(start.game, system)))
-        return self._finish(res, messages, start.new_bridge)
+        return self._finish(res, messages)
 
     async def _read_result(self) -> tuple[dict, list[dict]]:
         """The next result, and the assistant and user messages before it: a rejected answer and its error."""
@@ -491,7 +487,7 @@ class ClaudeCodeGeneral:
             if ev.get("type") == "result":
                 return ev, messages
 
-    def _finish(self, res: dict, messages: list[dict] | None = None, new_bridge: bool = False) -> Plan:
+    def _finish(self, res: dict, messages: list[dict] | None = None) -> Plan:
         total = res.get("total_cost_usd") or 0.0
         cost, self.proc_cost = total - self.proc_cost, total
         self.cost_usd += cost
@@ -520,9 +516,7 @@ class ClaudeCodeGeneral:
         if data is None:  # fall back to JSON in the text result
             text = res.get("result", "")
             data = json.loads(text[text.find("{") : text.rfind("}") + 1])
-        if new_bridge:
-            return Plan.model_validate(_with_swallowed_fields(data), context=ATTILA)
-        return Plan.model_validate(data)
+        return Plan.model_validate(_with_swallowed_fields(data))
 
     async def _plan_fresh(self, start: BattleStart, message: str) -> Plan:
         """The old way: a new `claude -p` for every plan."""
@@ -548,12 +542,12 @@ class ClaudeCodeGeneral:
         except json.JSONDecodeError:
             raise RuntimeError(f"claude -p: unexpected output {out[:300]!r} {err[:300]!r}")
         self.proc_cost = 0.0
-        return self._finish(res, new_bridge=start.new_bridge)
+        return self._finish(res)
 
 
 # The CLI reads the answer from the model's own tool-call markup. When the model closes a text field with the field's
 # name (</note>) instead of </parameter>, the CLI takes the rest of the call as that text, and the fields after it are
-# lost: unit sets that conditions name, groups to remove.
+# lost, such as the named unit sets.
 _SWALLOWED = re.compile(r'</\w+>\s*<parameter name="(\w+)">')
 
 

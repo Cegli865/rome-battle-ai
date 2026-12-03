@@ -402,7 +402,7 @@ class BattleSession:
         """Every unit we have left routs: no order reaches a routing unit, so a plan would be a call for nothing."""
         ai = self.start.ai_alliance
         ours = [u for u in self.state.units if u.alliance == ai and u.soldiers > 0 and u.action != "dead"]
-        return self.start.new_bridge and bool(ours) and all(u.action == "routing" for u in ours)
+        return bool(ours) and all(u.action == "routing" for u in ours)
 
     def _in_contact(self) -> bool:
         """Any of our units within CONTACT_M of a fighting enemy unit."""
@@ -435,7 +435,7 @@ class BattleSession:
                 return f"#{u.id} lost men"
             if (u.action in ("routing", "melee", "dead")) != (o.action in ("routing", "melee", "dead")) or (u.action == "routing") != (o.action == "routing"):
                 return f"#{u.id} {o.action} -> {u.action}"
-            if self.start.new_bridge and u.alliance == self.start.ai_alliance:
+            if u.alliance == self.start.ai_alliance:
                 # our units march on the general's own orders: only the end of a march is news to him
                 if o.action in ("moving", "running") and u.action == "idle":
                     return f"#{u.id} arrived"

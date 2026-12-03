@@ -56,8 +56,5 @@ class AttilaRouted(unittest.TestCase):
         self.assertEqual(self.plans("routing", "melee"), 1)
 
 
-class RomePlansOn(AttilaRouted):
+class RomeRouted(AttilaRouted):
     game = "rome-remastered"
-
-    def test_all_routing(self):
-        self.assertEqual(self.plans("routing", "routing"), 1)

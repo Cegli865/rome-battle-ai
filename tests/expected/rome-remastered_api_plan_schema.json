@@ -460,12 +460,11 @@
      "type": "boolean"
     },
     "lookahead": {
-     "description": "REQUIRED for every group: exactly three entries, for 2, 5 and 10 s ahead - what you expect this group to face by then and a reflex to answer it (null if nothing needs answering)",
+     "description": "Optional: up to three entries, for 2, 5 or 10 s ahead, only for a moment you answer with a reflex - what you expect this group to face then, and the reflex",
      "items": {
       "$ref": "#/$defs/Lookahead"
      },
      "maxItems": 3,
-     "minItems": 3,
      "title": "Lookahead",
      "type": "array"
     },
@@ -490,7 +489,6 @@
     "name",
     "unit_ids",
     "task",
-    "lookahead",
     "attack_type"
    ],
    "title": "GroupOrder",
@@ -510,7 +508,7 @@
      "type": "integer"
     },
     "expect": {
-     "description": "what you expect this group to face or do by then, in a few words (e.g. 'enemy cavalry #10007 reaches our right flank', 'nothing new')",
+     "description": "what you expect this group to face or do by then, in a few words (e.g. 'enemy cavalry #10007 reaches our right flank')",
      "title": "Expect",
      "type": "string"
     },

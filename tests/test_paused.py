@@ -37,7 +37,7 @@ class Paused(GameData):
 
 
 class OwnMarches(GameData):
-    """Attila: a march of our own units is the general's own order, so only its end asks for a plan."""
+    """A march of our own units is the general's own order, so only its end asks for a plan."""
 
     game = "attila"
 
@@ -69,6 +69,6 @@ class OwnMarches(GameData):
     def test_an_enemy_march_asks_for_a_plan(self):
         self.assertEqual(self.moved(self.session(BattleStart(game=self.game, ai_alliance=1)), 10101), "#10101 moved")
 
-    def test_rome_counts_our_march(self):
-        start = BattleStart(game="rome-remastered", ai_alliance=1)
-        self.assertEqual(self.moved(self.session(start), 20101), "#20101 moved")
+
+class RomeOwnMarches(OwnMarches):
+    game = "rome-remastered"

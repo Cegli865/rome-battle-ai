@@ -11,14 +11,14 @@ from typing import Literal
 
 import copy
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, create_model, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, create_model, model_validator
 
 log = logging.getLogger(__name__)
 
 
 def _require_attack_type(schema: dict) -> None:
-    """attack_type is required in Rome's schema (null when not an attack), so the general always decides it; when
-    parsing, a missing one only falls back (see _attack_type_given)."""
+    """attack_type is required (null when not an attack), so the general always decides it; plan_schema drops this for
+    Claude Code (see there). When parsing, a missing one only falls back (see _attack_type_given)."""
     schema.setdefault("required", []).append("attack_type")
 
 Task = Literal[
@@ -144,7 +144,7 @@ class Lookahead(BaseModel):
 
     in_s: Literal[2, 5, 10] = Field(description="seconds from now: one entry each for 2, 5 and 10")
     expect: str = Field(description="what you expect this group to face or do by then, in a few words "
-                                    "(e.g. 'enemy cavalry #10007 reaches our right flank', 'nothing new')")
+                                    "(e.g. 'enemy cavalry #10007 reaches our right flank')")
     reflex: Reflex | None = Field(default=None, description="the conditional order that answers it the moment it "
                                                             "happens; null when nothing needs answering")
     condition: Condition | None = Field(default=None, description="the condition that answers it the moment it "
@@ -259,10 +259,11 @@ class GroupOrder(BaseModel):
     last_resort: bool = Field(
         default=False, description="Marks a group that breaks a GAME RULE because the battle is otherwise lost."
     )
+    # a look-ahead moment orders nothing without its reflex, and the "nothing new" ones cost a quarter of an answer
     lookahead: list[Lookahead] = Field(
-        description="REQUIRED for every group: exactly three entries, for 2, 5 and 10 s ahead - what you expect "
-                    "this group to face by then and a reflex to answer it (null if nothing needs answering)",
-        json_schema_extra={"maxItems": 3, "minItems": 3})
+        default_factory=list, description="Optional: up to three entries, for 2, 5 or 10 s ahead, only for a moment "
+                                          "you answer with a reflex - what you expect this group to face then, and "
+                                          "the reflex", json_schema_extra={"maxItems": 3})
     reflexes: list[Reflex] | None = Field(
         default=None, description="Conditional orders: if the event happens before your next plan, the group "
                                   "switches to the order at once (e.g. charge the enemy that reaches the bridge "
@@ -272,22 +273,6 @@ class GroupOrder(BaseModel):
                                   "group switches to the order in then (e.g. charge the enemy that engages the "
                                   "centre, pull back when cavalry comes within 80 m)")
 
-
-    @model_validator(mode="before")
-    @classmethod
-    def _no_moments(cls, data, info: ValidationInfo):
-        # Attila's schema lets a group leave its look-ahead out; Rome's schema keeps it required
-        if info.context == ATTILA and isinstance(data, dict):
-            return {"lookahead": [], **data}
-        return data
-
-    @field_validator("lookahead")
-    @classmethod
-    def _three_moments(cls, v: list[Lookahead], info: ValidationInfo) -> list[Lookahead]:
-        """Rome's answer looks ahead 2, 5 and 10 s; Attila's (context ATTILA) gives only the moments it answers."""
-        if len(v) != 3 and info.context != ATTILA:
-            raise ValueError("the look-ahead needs exactly three entries, for 2, 5 and 10 s")
-        return v
 
     @model_validator(mode="after")
     def _attack_type_given(self):
@@ -367,8 +352,6 @@ def _without(g: GroupOrder, ids: set[int]) -> GroupOrder:
     return g.model_copy(update=update)
 
 
-ATTILA = {"game": "attila"}  # validation context of an Attila answer: its groups may look ahead to fewer moments
-
 # Plan options that only the Rome hooks carry out: the Attila schema leaves them out. Attila battles have no
 # withdraw, as the game's own AI never withdraws.
 ROME_ONLY_FIELDS = {
@@ -407,12 +390,9 @@ ATTILA_DESCRIPTIONS = {
 }
 ATTILA_DESCRIPTIONS |= {("ConditionOrder", f): t for (m, f), t in ATTILA_DESCRIPTIONS.items()
                         if m == "GroupOrder" and f in CONDITION_ORDER_FIELDS}
-ATTILA_DESCRIPTIONS |= {
-    ("GroupOrder", "lookahead"): "Optional: up to three entries, for 2, 5 or 10 s ahead, only for a moment you answer "
-                                 "with a condition - what you expect this group to face then, and the condition",
-    ("Lookahead", "expect"): "what you expect this group to face or do by then, in a few words (e.g. 'enemy cavalry "
-                             "#10007 reaches our right flank')",
-}
+ATTILA_DESCRIPTIONS[("GroupOrder", "lookahead")] = (
+    "Optional: up to three entries, for 2, 5 or 10 s ahead, only for a moment you answer with a condition - what you "
+    "expect this group to face then, and the condition")
 
 
 def _model_without(model: type[BaseModel], drop: set[str], **types) -> type[BaseModel]:
@@ -439,6 +419,10 @@ def _drop_fields(schema: dict, fields: dict[str, list[str]]) -> None:
 def plan_schema(game: str) -> dict:
     """The JSON schema of a plan for the game: the model is offered only the options the game's hook carries out."""
     schema = Plan.model_json_schema()
+    # Claude Code rejects a whole answer in which a move leaves out attack_type, and the model then writes it all
+    # again: a plan took twice as long. The model gives it on its attacks anyway.
+    for name in ("GroupOrder", "ReflexOrder", "ConditionOrder"):
+        schema["$defs"][name]["required"].remove("attack_type")
     if game != "attila":
         _drop_fields(schema, ATTILA_ONLY_FIELDS)
         for name in ATTILA_ONLY_MODELS:
@@ -452,11 +436,4 @@ def plan_schema(game: str) -> dict:
         prop["enum"] = [v for v in prop["enum"] if v not in values]
     for name in ROME_ONLY_MODELS:
         del schema["$defs"][name]
-    # Claude Code rejects a whole answer in which a move leaves out attack_type, and the model then writes it all
-    # again: a plan took twice as long. The model gives it on its attacks anyway.
-    for name in ("GroupOrder", "ConditionOrder"):
-        schema["$defs"][name]["required"].remove("attack_type")
-    # a look-ahead moment orders nothing without its condition, and the "nothing new" ones cost a quarter of an answer
-    schema["$defs"]["GroupOrder"]["required"].remove("lookahead")
-    del schema["$defs"]["GroupOrder"]["properties"]["lookahead"]["minItems"]
     return schema
