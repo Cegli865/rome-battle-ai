@@ -1,4 +1,6 @@
 #!/bin/bash
+# Without arguments: the menu of launcher.py, to install the hook, change the settings and start the AI server.
+#
 # Steam launch options for Rome Remastered:
 #     /full/path/to/rome-battle-ai/launch.sh %command%
 #
@@ -6,6 +8,9 @@
 # or probe mode is requested. Otherwise the game starts exactly as without this script.
 #   ROME_AI_PROBE=1 can also be enabled with:  touch hook/rome/linux/PROBE  (in this folder)
 HERE="$(cd "$(dirname "$0")" && pwd)"
+if [ $# -eq 0 ]; then
+    exec python3 "$HERE/launcher.py"
+fi
 LIB="$HERE/hook/rome/linux/librome_ai.so"
 PORT="${ROME_AI_PORT:-7777}"
 

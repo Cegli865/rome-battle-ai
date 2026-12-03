@@ -22,3 +22,6 @@ logs/
 *.exe
 *.pack
 .idea/
+
+# settings and API keys of launcher.py
+rome_ai.ini
