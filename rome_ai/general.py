@@ -548,6 +548,7 @@ class OpenAIGeneral:
     system = ""
     rules = ""
     strategy = ""
+    last_usage: dict | None = None
     """ChatGPT, DeepSeek, or a local model behind an OpenAI-compatible server (Ollama: --base-url http://localhost:11434/v1).
 
     json_schema=False is for servers that only have JSON mode (response_format json_object), e.g. DeepSeek:
@@ -574,6 +575,7 @@ class OpenAIGeneral:
             ],
             response_format=Plan if start.new_bridge else ROME_API_PLAN,
         )
+        self._record_usage(response.usage)
         parsed = response.choices[0].message.parsed
         if parsed is None:
             raise RuntimeError("no plan from model")
@@ -602,15 +604,25 @@ class OpenAIGeneral:
                 max_tokens=4000,
             )
             text = response.choices[0].message.content or ""
-            u = response.usage
-            if u is not None:
-                log.info("usage: %d in (%s cached) / %d out tokens", u.prompt_tokens,
-                         getattr(u, "prompt_cache_hit_tokens", "?"), u.completion_tokens)
+            self._record_usage(response.usage)
             try:
                 return Plan.model_validate_json(text)
             except ValidationError as e:
                 last_error = f"invalid plan JSON: {str(e)[:300]} | {text[:200]!r}"
         raise RuntimeError(last_error)
+
+    def _record_usage(self, u) -> None:
+        if u is None:  # some local servers send no usage
+            return
+        cached = getattr(u, "prompt_cache_hit_tokens", None)  # DeepSeek's name for the cached prompt tokens
+        if cached is None:
+            cached = getattr(u.prompt_tokens_details, "cached_tokens", None) or 0
+        cost = getattr(u, "cost", None)  # OpenRouter: the amount charged, in USD
+        self.last_usage = {"input": u.prompt_tokens - cached, "cache_read": cached, "output": u.completion_tokens}
+        if cost is not None:
+            self.last_usage["cost_usd"] = cost
+        log.info("usage: %d in (%d cached) / %d out tokens%s", u.prompt_tokens, cached, u.completion_tokens,
+                 "" if cost is None else f", ${cost:.4f} charged")
 
 
 class RuleGeneral:
