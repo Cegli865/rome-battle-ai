@@ -1,5 +1,5 @@
-"""launcher.py finds the game from a pasted path, installs and removes only the hook's own files, and gives the server
-its API keys in the environment, not on the command line."""
+"""launcher.py finds the game from a pasted path, installs and removes only the hook's own files, gives the server
+its API keys in the environment, not on the command line, and keeps a setting when the player only presses Enter."""
 
 from __future__ import annotations
 
@@ -73,3 +73,13 @@ class ServerCommand(unittest.TestCase):
                                    "--plan-interval", "8", "--overlay"])
         self.assertEqual(env["ANTHROPIC_API_KEY"], "sk-ant-secret")
         self.assertNotIn("sk-ant-secret", " ".join(cmd))
+
+    def test_enter_keeps_a_setting_and_a_dash_empties_it(self):
+        cfg = launcher.load()
+        model = str(1 + [st.name for st in launcher.SERVER].index("model"))
+        for answers, expected in (([model, "claude-opus-5-5", "0"], "claude-opus-5-5"),
+                                  ([model, "", "0"], "claude-opus-5-5"),
+                                  ([model, "-", "0"], "")):
+            with mock.patch("builtins.input", side_effect=answers), mock.patch("builtins.print"):
+                launcher.settings_menu(cfg)
+            self.assertEqual(launcher.load()["server"]["model"], expected)

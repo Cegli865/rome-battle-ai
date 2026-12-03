@@ -22,6 +22,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import textwrap
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -46,25 +47,71 @@ GAMES = (
     Game("ROME REMASTERED (native Linux)", "bin/Rome", "hook/rome/linux", ("librome_ai.so",), native_linux=True),
 )
 
-YES_NO = ("no", "yes")
-# (setting, server option, the values allowed or None for any text, help); log_file is the menu's own setting
+@dataclass(frozen=True)
+class Setting:
+    name: str
+    option: str | None  # the server's option; None for log_file, which is the menu's own setting
+    summary: str
+    help: str
+    values: tuple[tuple[str, str], ...] = ()  # (value, what it does); empty when any text goes
+
+
+YES_NO = (("no", ""), ("yes", ""))
 SERVER = (
-    ("backend", "--backend", ("claude-code", "claude", "openai", "deepseek", "rule"),
-     "claude-code: your Claude Code login, no key. claude, openai, deepseek: an API key. rule: no model."),
-    ("model", "--model", None, "Empty: the backend's default (claude-sonnet-5-5 for claude-code). openai needs one."),
-    ("effort", "--effort", ("low", "medium", "high", "xhigh", "max"), "How long Claude thinks: higher is slower."),
-    ("army", "--army", ("ai", "player"), "ai: the AI's army, against you. player: your army (Attila only)."),
-    ("plan_interval", "--plan-interval", None, "Seconds between plans. Empty: 8."),
-    ("base_url", "--base-url", None, "openai only: an OpenAI-compatible server, e.g. http://localhost:11434/v1"),
-    ("claude_bin", "--claude-bin", None, "claude-code only: the claude CLI, when it is not on PATH."),
-    ("fresh_process", "--fresh-process", YES_NO, "claude-code only: a new claude process for every plan."),
-    ("prompts", "--prompts", None, "A folder of your own prompt files. Empty: the built-in ones."),
-    ("attila_abilities", "--attila-abilities", None, "A JSON file of abilities for a modded Attila."),
-    ("overlay", "--overlay", YES_NO, "Debug windows over the game (the game in a window or borderless)."),
-    ("verbose", "-v", YES_NO, "Debug messages."),
-    ("log_file", None, None, "Also write the server's messages to this file. Empty: only on the screen."),
+    Setting("backend", "--backend", "who commands the army",
+            "Who commands the computer's army. The stand-in general (rule) follows fixed rules and asks no model: "
+            "use it to check that the hook and the server work. Every other backend asks a model for a new plan "
+            "every few seconds, which costs tokens or counts toward the usage limits of your subscription.",
+            (("rule", "the stand-in general: fixed rules, no model, no cost"),
+             ("claude-code", "Claude through your Claude Code login, no API key"),
+             ("claude", "Claude through the Anthropic API: needs ANTHROPIC_API_KEY"),
+             ("openai", "OpenAI (OPENAI_API_KEY) or a local model at base_url; needs a model"),
+             ("deepseek", "DeepSeek: needs DEEPSEEK_API_KEY"))),
+    Setting("model", "--model", "the model the backend asks",
+            "The name of the model, e.g. claude-opus-5-5 (stronger, slower) or gpt-5. Empty: the backend's "
+            "default, which is claude-sonnet-5-5 for claude-code, claude-opus-5-5 for claude and deepseek-flash for "
+            "deepseek. The openai backend has no default. The stand-in general uses no model."),
+    Setting("effort", "--effort", "how long Claude thinks before a plan",
+            "How long Claude thinks before it answers (claude and claude-code only). The battle goes on while the "
+            "general thinks, so a plan that comes late fits a battle that has already moved on.",
+            (("low", "the fastest plans, the fewest tokens"), ("medium", "thinks longer"),
+             ("high", "slower"), ("xhigh", "slower still"), ("max", "the slowest plans, the most tokens"))),
+    Setting("army", "--army", "the army the general commands",
+            "The army the general commands. With player you watch the general fight your army against the game's "
+            "own AI.",
+            (("ai", "the computer's army, against you"),
+             ("player", "your army, against the game's AI (Attila only)"))),
+    Setting("plan_interval", "--plan-interval", "seconds between plans",
+            "The seconds between two plans. Between plans the army carries out the last plan and its units react "
+            "on their own. While the armies are in contact, the general plans more often. A shorter time reacts "
+            "faster but costs more tokens. Empty: 8."),
+    Setting("base_url", "--base-url", "openai only: another server",
+            "The address of an OpenAI-compatible server for the openai backend, e.g. Ollama on this computer: "
+            "http://localhost:11434/v1. Empty: OpenAI itself."),
+    Setting("claude_bin", "--claude-bin", "claude-code only: the claude program",
+            "The path of the claude program for the claude-code backend, when it is not on PATH."),
+    Setting("fresh_process", "--fresh-process", "claude-code only: a new process each plan",
+            "For the claude-code backend. no: one claude process answers a few plans in a row and sees the "
+            "previous ones. yes: a new claude process for every plan, which is slower to start.",
+            YES_NO),
+    Setting("prompts", "--prompts", "your own prompt files",
+            "A folder of your own prompt files (system prompt, rules, strategy), laid out as rome_ai/data/prompts. "
+            "Empty: the built-in ones."),
+    Setting("attila_abilities", "--attila-abilities", "abilities of a modded Attila",
+            "A JSON file of unit abilities for a modded Attila, laid out as rome_ai/data/attila_abilities.json. "
+            "Its entries add to or replace the built-in ones."),
+    Setting("overlay", "--overlay", "debug windows over the game",
+            "Two debug windows over the game: what the AI knows about each of its units, and the general's intent "
+            "and thinking. The game must run in a window or borderless.",
+            YES_NO),
+    Setting("verbose", "-v", "debug messages",
+            "More messages in the server's window, for debugging.",
+            YES_NO),
+    Setting("log_file", None, "a copy of the server's messages",
+            "Also write the server's messages to this file. Empty: only on the screen. Every battle is also "
+            "written to logs/battle-*.jsonl."),
 )
-DEFAULTS = {"backend": "claude-code", "effort": "low", "army": "ai", "plan_interval": "8", "fresh_process": "no",
+DEFAULTS = {"backend": "rule", "effort": "low", "army": "ai", "plan_interval": "8", "fresh_process": "no",
             "overlay": "no", "verbose": "no"}
 KEYS = (  # (setting, environment variable, backend)
     ("anthropic_api_key", "ANTHROPIC_API_KEY", "claude"),
@@ -161,10 +208,10 @@ def venv_python() -> Path:
 
 def server_command(cfg: configparser.ConfigParser) -> tuple[list[str], dict[str, str]]:
     cmd = [str(venv_python()), "-m", "rome_ai.server"]
-    for name, option, values, _ in SERVER:
-        value = cfg["server"].get(name, "")
-        if option and value and (values != YES_NO or value == "yes"):
-            cmd += [option] if values == YES_NO else [option, value]
+    for st in SERVER:
+        value = cfg["server"].get(st.name, "")
+        if st.option and value and (st.values != YES_NO or value == "yes"):
+            cmd += [st.option] if st.values == YES_NO else [st.option, value]
     # the menu reads the server's output as UTF-8 when it copies it to the log; Windows would send its ANSI code page
     env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
     env.update({var: cfg["keys"][key] for key, var, _ in KEYS if cfg["keys"].get(key)})
@@ -189,41 +236,70 @@ def run_server(cmd: list[str], env: dict[str, str], log_file: str) -> None:
         out.close()
 
 
+COLOR = sys.stdout.isatty() and "NO_COLOR" not in os.environ
+BOLD, DIM, RED, GREEN, YELLOW, CYAN = "1", "2", "31", "32", "33", "36"
+
+
+def paint(text: str, *codes: str) -> str:
+    return f"\033[{';'.join(codes)}m{text}\033[0m" if COLOR else text
+
+
+PROMPT = paint("  > ", BOLD, CYAN)
+
+
+def say(text: str, *codes: str) -> None:
+    print(paint(textwrap.indent(text, "  "), *codes))
+
+
+def wrap(text: str) -> str:
+    width = min(shutil.get_terminal_size().columns, 100) - 2
+    return textwrap.fill(text, width, initial_indent="  ", subsequent_indent="  ")
+
+
+def heading(title: str) -> None:
+    print(f"\n  {paint(title, BOLD, CYAN)}\n  {paint(('─' if COLOR else '-') * len(title), DIM)}")
+
+
 def ask(question: str) -> bool:
-    return input(f"{question} [Y/n] ").strip().lower() in ("", "y", "yes")
+    return input(f"  {question} [Y/n] ").strip().lower() in ("", "y", "yes")
 
 
-def choose(title: str, options: list[str], back: str = "Back") -> int | None:
-    print(f"\n{title}")
+def choose(title: str, options: list[str], back: str = "Back", text: str = "") -> int | None:
+    heading(title)
+    if text:
+        print(text)
+    print()
     for i, option in enumerate(options, 1):
-        print(f"  {i}  {option}")
-    print(f"  0  {back}")
+        print(f"  {paint(f'{i:>2}', BOLD, CYAN)}  {option}")
+    print(f"  {paint(' 0', BOLD, CYAN)}  {back}")
     while True:
-        answer = input("> ").strip()
+        answer = input(PROMPT).strip()
         if answer == "0":
             return None
         if answer.isdigit() and 1 <= int(answer) <= len(options):
             return int(answer) - 1
+        say(f"Type a number from 0 to {len(options)}.", DIM)
 
 
 def build(game: Game) -> bool:
     lost = missing(game)
     if not lost:
         return True
-    print("Not built yet: " + ", ".join(str(p.relative_to(ROOT)) for p in lost))
+    say("Not built yet: " + ", ".join(str(p.relative_to(ROOT)) for p in lost), YELLOW)
     if shutil.which("make") and ask(f"Build it now with make -C {game.hook_dir}?"):
         subprocess.run(["make", "-C", str(ROOT / game.hook_dir)])
         return not missing(game)
-    print(f"Download it from the Releases page into {game.hook_dir}, or build it on Linux: make -C {game.hook_dir}")
+    say(f"Download it from the Releases page into {game.hook_dir}, or build it on Linux: make -C {game.hook_dir}")
     return False
 
 
 def install_menu(cfg: configparser.ConfigParser) -> None:
-    print("\nPaste the path of the game's exe or of its folder (in Steam: the game > Manage > Browse local files).")
-    print("Games with a hook: " + ", ".join(g.name for g in GAMES))
-    found = find_game(input("> "))
+    heading("Install the hook into a game")
+    print(wrap("Paste the path of the game's exe or of its folder (in Steam: the game > Manage > Browse local "
+               "files). Games with a hook: " + ", ".join(g.name for g in GAMES) + "."))
+    found = find_game(input(PROMPT))
     if found is None:
-        print("No game with a hook there.")
+        say("No game with a hook there.", RED)
         return
     game, exe = found
     if not build(game):
@@ -231,71 +307,93 @@ def install_menu(cfg: configparser.ConfigParser) -> None:
     try:
         steam = install_hook(game, exe)
     except InstallError as e:
-        print(f"Not installed: {e}")
+        say(f"Not installed: {e}", RED)
         return
     except OSError as e:
-        print(f"Not installed: {e}\nClose the game and try again.")
+        say(f"Not installed: {e}\nClose the game and try again.", RED)
         return
     cfg["games"][game.exe] = str(exe)
     save(cfg)
-    print(f"Installed the hook for {game.name}. It stays idle until the AI server runs.")
+    say(f"Installed the hook for {game.name}. It stays idle until the AI server runs.", GREEN)
     if steam:
-        print(steam)
+        say(steam, YELLOW)
 
 
 def remove_menu(cfg: configparser.ConfigParser) -> None:
     known = [(game, Path(path)) for key, path in cfg["games"].items() for game in GAMES if game.exe.lower() == key]
-    pick = choose("Remove the hook from", [f"{g.name}  {exe}" for g, exe in known] + ["Another game folder"])
+    pick = choose("Remove the hook from a game",
+                  [f"{g.name}  {paint(str(exe), DIM)}" for g, exe in known] + ["Another game folder"])
     if pick is None:
         return
     if pick == len(known):
-        found = find_game(input("Paste the path of the game's exe or of its folder\n> "))
+        say("Paste the path of the game's exe or of its folder.")
+        found = find_game(input(PROMPT))
         if found is None:
-            print("No game with a hook there.")
+            say("No game with a hook there.", RED)
             return
         known.append(found)
     game, exe = known[pick]
     try:
         steam = remove_hook(game, exe)
     except OSError as e:
-        print(f"Not removed: {e}\nClose the game and try again.")
+        say(f"Not removed: {e}\nClose the game and try again.", RED)
         return
     cfg["games"].pop(game.exe, None)
     save(cfg)
-    print(f"Removed the hook from {game.name}.")
+    say(f"Removed the hook from {game.name}.", GREEN)
     if steam:
-        print(steam)
+        say(steam, YELLOW)
+
+
+def shown(value: str) -> str:
+    return value if len(value) <= 16 else "..." + value[-13:]
 
 
 def settings_menu(cfg: configparser.ConfigParser) -> None:
     s = cfg["server"]
     while True:
-        pick = choose("Server settings", [f"{name:<18}{s.get(name) or '-'}" for name, *_ in SERVER])
+        rows = []
+        for st in SERVER:
+            value = shown(s.get(st.name, ""))
+            rows.append(st.name.ljust(18) + (paint(value.ljust(18), BOLD) if value else paint("-".ljust(18), DIM))
+                        + paint(st.summary, DIM))
+        pick = choose("Server settings", rows, text=wrap("Pick a setting to read what it does and to change it."))
         if pick is None:
             return
-        name, _, values, help_text = SERVER[pick]
-        print(help_text)
-        if values:
-            i = choose(name, list(values))
-            if i is not None:
-                s[name] = values[i]
-        else:
-            value = input(f"{name} (empty: none) > ").strip().strip("\"'")
-            if name == "plan_interval" and value and not re.fullmatch(r"\d+(\.\d+)?", value):
-                print("Give a number of seconds.")
+        st = SERVER[pick]
+        value = s.get(st.name, "")
+        if st.values:
+            i = choose(st.name, [f"{v:<13}{paint(text, DIM)}{paint('  (current)', GREEN) if v == value else ''}"
+                                 for v, text in st.values], text=wrap(st.help))
+            if i is None:
                 continue
-            s[name] = value
+            s[st.name] = st.values[i][0]
+        else:
+            heading(st.name)
+            print(wrap(st.help))
+            say(f"\nNow: {value or '-'}")
+            new = input("  New value (Enter keeps it, - empties it) > ").strip().strip("\"'")
+            if not new:
+                continue
+            if new == "-":
+                new = ""
+            if st.name == "plan_interval" and new and not re.fullmatch(r"\d+(\.\d+)?", new):
+                say("Give a number of seconds.", RED)
+                continue
+            s[st.name] = new
         save(cfg)
 
 
 def keys_menu(cfg: configparser.ConfigParser) -> None:
     k = cfg["keys"]
     while True:
-        pick = choose(f"API keys, kept in {INI.name} (claude-code and rule need none)",
-                      [f"{var:<20}{'set' if k.get(key) else '-':<6}for --backend {b}" for key, var, b in KEYS])
+        rows = [var.ljust(20) + (paint("set".ljust(6), GREEN) if k.get(key) else paint("-".ljust(6), DIM))
+                + f"for --backend {b}" for key, var, b in KEYS]
+        pick = choose("API keys", rows, text=wrap(f"Only the claude, openai and deepseek backends need a key: "
+                                                  f"claude-code and rule need none. The keys stay in {INI.name}."))
         if pick is None:
             return
-        k[KEYS[pick][0]] = getpass.getpass("Paste the key (it does not show; empty removes it): ").strip()
+        k[KEYS[pick][0]] = getpass.getpass("  Paste the key (it does not show; empty removes it): ").strip()
         save(cfg)
 
 
@@ -308,29 +406,45 @@ def start_server(cfg: configparser.ConfigParser) -> None:
             subprocess.run([str(venv_python()), "-m", "pip", "install", "-r", str(ROOT / "requirements.txt")],
                            check=True)
         except subprocess.CalledProcessError:
-            print("The setup failed: see the messages above.")
+            say("The setup failed: see the messages above.", RED)
             return
     cmd, env = server_command(cfg)
-    print(f"\n{shlex.join(cmd)}\nStart the game once the server listens. Ctrl+C stops the server.\n")
+    if cfg["server"]["backend"] == "rule":
+        print(paint(wrap("The stand-in general commands the army: it follows fixed rules and asks no model. "
+                         "To play against a model, pick a backend in Server settings."), YELLOW))
+    say(f"\n{shlex.join(cmd)}", DIM)
+    say("Start the game once the server listens. Ctrl+C stops the server.\n", BOLD)
     run_server(cmd, env, cfg["server"].get("log_file", ""))
 
 
 def summary(cfg: configparser.ConfigParser) -> str:
-    lines = [f"  {game.name}: {state(game, Path(path))}  ({path})"
-             for key, path in cfg["games"].items() for game in GAMES if game.exe.lower() == key]
+    known = [(game, path) for key, path in cfg["games"].items() for game in GAMES if game.exe.lower() == key]
+    width = max(len(name) for name in ["AI server", *(g.name for g, _ in known)]) + 3
+    lines = []
+    for game, path in known:
+        st = state(game, Path(path))
+        lines.append("  " + game.name.ljust(width) + paint(st, GREEN if st in ("installed", "set up") else YELLOW))
+        lines.append("    " + paint(path, DIM))
+    if not known:
+        lines.append(paint("  No game has the hook yet: pick Install the hook into a game.", YELLOW))
     s = cfg["server"]
-    lines.append(f"  Server: {s['backend']}, model {s.get('model') or 'default'}, effort {s['effort']}, "
-                 f"army {s['army']}")
+    if s["backend"] == "rule":
+        server = "the stand-in general (rule)"
+    else:
+        server = f"{s['backend']}, model {s.get('model') or 'default'}, effort {s['effort']}"
+    lines.append("  " + "AI server".ljust(width) + paint(f"{server}, army {s['army']}", BOLD))
     return "\n".join(lines)
 
 
 def main() -> None:
+    if COLOR and os.name == "nt":
+        os.system("")  # the Windows console shows colour codes only once a cmd has run in it, which leaves them on
     cfg = load()
     menus = (start_server, settings_menu, keys_menu, install_menu, remove_menu)
     names = ["Start the AI server", "Server settings", "API keys", "Install the hook into a game",
              "Remove the hook from a game"]
     while True:
-        pick = choose(f"Rome Battle AI\n{summary(cfg)}\n", names, back="Quit")
+        pick = choose("Rome Battle AI", names, back="Quit", text=summary(cfg))
         if pick is None:
             return
         menus[pick](cfg)
