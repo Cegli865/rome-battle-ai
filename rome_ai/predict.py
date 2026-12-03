@@ -23,6 +23,8 @@ MAX_RANGE_EVENTS = 4
 MAX_TRACKS = 8
 LOSS_WINDOW_S = 15.0  # state.recent_losses covers this many seconds (server.LOSS_WINDOW)
 IDLE_M = 120.0  # no enemy this close for the next 10 s: the unit has nothing to do where it stands
+NEAR_M = 100.0  # an enemy this close to a unit that stands still: it could join the fight
+COMING_M = 30.0  # an enemy predicted this close within 10 s is coming at the unit, which waits for it
 WALK_ONLY = (1, 2, 17)  # phalanx / testudo / schiltrom on: the unit cannot run
 
 
@@ -386,6 +388,24 @@ def predictions(start: BattleStart, state: State) -> list[str]:
                                                          for d, u in sorted(idle, key=lambda p: p[0]))
                  + f" - no enemy within {IDLE_M:.0f} m of them for the next 10 s") if idle else None
 
+    # 10. our units that stand still beside enemies busy elsewhere
+    near = []
+    for u in mine if start.new_bridge else []:
+        reach = missile_range(u.name) if u.ammo else None
+        # a missile unit reads idle between volleys: only ammunition left unused shows it does not shoot
+        if u.category == "general" or u.action != "idle" or (reach and state.ammo_rate.get(u.id)):
+            continue
+        if any(f.target == u.id for f in foes) or any(
+                math.dist(tracks[u.id][k], tracks[f.id][k]) <= COMING_M
+                for f in foes if f.id in tracks for k in range(0, int(10.0 / STEP_S) + 1, 2)):
+            continue
+        d, e = min(((math.dist((u.x, u.y), (f.x, f.y)), f) for f in foes), key=lambda p: p[0])
+        if d <= max(reach or 0, NEAR_M):
+            near.append((d, f"#{u.id} ({_kind(u)}{', in range' if reach and d <= reach else ''}) {d:.0f} m from enemy "
+                            f"#{e.id}" + (" (in melee)" if e.action == "melee" else "")))
+    near_line = ("STANDING IDLE beside the enemy (no enemy coming at them): "
+                 + ", ".join(t for _, t in sorted(near, key=lambda p: p[0]))) if near else None
+
     # 7. who is losing men fast (trend of the last 15 s)
     trends = []
     for u in mine + foes:
@@ -414,6 +434,8 @@ def predictions(start: BattleStart, state: State) -> list[str]:
     out += ["  intercept: " + t for t in intercepts]
     if idle_line:
         out.append("  " + idle_line)
+    if near_line:
+        out.append("  " + near_line)
     out += ["  trend: " + t for _, t in sorted(trends, reverse=True)[:6]]
     out += ["  trend: " + t for t in supplies[:6]]
     out += ["  risk: " + t for _, t in sorted(risks)[:6]]
