@@ -1,13 +1,17 @@
 """The OpenAI-compatible backend's usage record: cached tokens under OpenAI's and DeepSeek's names, and the amount
-that OpenRouter charged. Also its client's time limit."""
+that OpenRouter charged. Also the time limit of a call."""
 
 from __future__ import annotations
 
+import asyncio
 import unittest
+from types import SimpleNamespace
+from unittest import mock
 
 from openai.types import CompletionUsage
 
 from rome_ai.general import OpenAIGeneral
+from rome_ai.protocol import BattleStart, State
 
 
 def usage(**extra) -> CompletionUsage:
@@ -31,7 +35,12 @@ class Usage(unittest.TestCase):
         self.assertEqual(self.general.last_usage, {"input": 100, "cache_read": 0, "output": 20, "cost_usd": 0.0012})
 
 
-class Client(unittest.TestCase):
+class Deadline(unittest.TestCase):
     def test_stalled_call_ends(self):
-        client = OpenAIGeneral("model", api_key="key").client
-        self.assertEqual((client.timeout, client.max_retries), (60.0, 0))
+        async def stall(**_):
+            await asyncio.sleep(10)
+
+        general = OpenAIGeneral("model", api_key="key")
+        general.client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(parse=stall)))
+        with mock.patch("rome_ai.general.OPENAI_TIMEOUT_S", 0.01), self.assertRaisesRegex(RuntimeError, "no answer"):
+            asyncio.run(general.plan(BattleStart(game="attila"), State(t=10, units=[]), None, "report"))

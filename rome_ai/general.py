@@ -544,6 +544,9 @@ async def _end(proc: asyncio.subprocess.Process | None) -> None:
             pass
 
 
+OPENAI_TIMEOUT_S = 60.0
+
+
 class OpenAIGeneral:
     system = ""
     rules = ""
@@ -560,12 +563,18 @@ class OpenAIGeneral:
 
         if api_key is None and base_url is not None:
             api_key = os.environ.get("OPENAI_API_KEY", "local")  # local servers accept anything
-        # A stalled call must end so that the fallback to the game's AI can start, as in ClaudeGeneral.
-        self.client = openai.AsyncOpenAI(base_url=base_url, api_key=api_key, timeout=60.0, max_retries=0)
+        self.client = openai.AsyncOpenAI(base_url=base_url, api_key=api_key, max_retries=0)
         self.model = model
         self.json_schema = json_schema
 
     async def plan(self, start: BattleStart, state: State, previous: Plan | None, message: str) -> Plan:
+        # A limit on the whole call: the client's timeout limits each read, and OpenRouter keeps the connection alive.
+        try:
+            return await asyncio.wait_for(self._plan(start, message), OPENAI_TIMEOUT_S)
+        except asyncio.TimeoutError:
+            raise RuntimeError(f"no answer in {OPENAI_TIMEOUT_S:.0f} s") from None
+
+    async def _plan(self, start: BattleStart, message: str) -> Plan:
         if not self.json_schema:
             return await self._plan_json_mode(start, message)
         response = await self.client.chat.completions.parse(
